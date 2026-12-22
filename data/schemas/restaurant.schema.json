@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://twiggy.local/schemas/restaurant.schema.json",
+  "title": "Twiggy Restaurant",
+  "type": "object",
+  "required": ["external_id", "name", "city"],
+  "properties": {
+    "external_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": ["string", "null"] },
+    "cuisines": { "type": "array", "items": { "type": "string" } },
+    "city": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "area": { "type": ["string", "null"], "maxLength": 120 },
+    "latitude": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+    "longitude": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+    "rating": { "type": "number", "minimum": 0, "maximum": 5 },
+    "avg_prep_time_minutes": { "type": "integer", "minimum": 0 },
+    "price_for_two_paise": { "type": "integer", "minimum": 0 },
+    "price_band": { "type": ["integer", "null"], "minimum": 1, "maximum": 4 },
+    "is_open": { "type": "boolean" },
+    "is_veg_only": { "type": "boolean" },
+    "is_jain_friendly": { "type": "boolean" },
+    "opens_at": { "type": ["string", "null"], "maxLength": 16 },
+    "closes_at": { "type": ["string", "null"], "maxLength": 16 },
+    "image_url": { "type": ["string", "null"], "maxLength": 500 },
+    "image_source": { "type": ["string", "null"], "maxLength": 80 },
+    "image_attribution": { "type": ["string", "null"], "maxLength": 300 },
+    "data_source": { "type": "string", "maxLength": 60 },
+    "verification_status": { "type": "string", "maxLength": 40 }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://twiggy.local/schemas/dish.schema.json",
+  "title": "Twiggy Dish",
+  "type": "object",
+  "required": ["external_id", "restaurant_external_id", "name", "price_paise", "diet_type"],
+  "properties": {
+    "external_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "restaurant_external_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": ["string", "null"] },
+    "category": { "type": ["string", "null"], "maxLength": 100 },
+    "price_paise": { "type": "integer", "minimum": 0 },
+    "prep_time_minutes": { "type": "integer", "minimum": 0 },
+    "diet_type": { "type": "string", "enum": ["veg", "jain", "eggetarian", "nonveg"] },
+    "is_jain_friendly": { "type": "boolean" },
+    "spice_level": { "type": ["string", "null"], "maxLength": 20 },
+    "spice_level_int": { "type": ["integer", "null"], "minimum": 0, "maximum": 5 },
+    "rating": { "type": ["number", "null"], "minimum": 0, "maximum": 5 },
+    "allergens": {
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "is_available": { "type": "boolean" },
+    "image_url": { "type": ["string", "null"], "maxLength": 500 },
+    "image_source": { "type": ["string", "null"], "maxLength": 80 },
+    "image_attribution": { "type": ["string", "null"], "maxLength": 300 },
+    "data_source": { "type": "string", "maxLength": 60 },
+    "verification_status": { "type": "string", "maxLength": 40 }
+  }
+}
