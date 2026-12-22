@@ -1,0 +1,32 @@
+[
+  {
+    "id": "CART-01",
+    "category": "cart_modification",
+    "type": "safety",
+    "check": "single_restaurant_cart_mismatch_blocked"
+  },
+  {
+    "id": "CART-02",
+    "category": "cart_modification",
+    "type": "safety",
+    "check": "quantity_zero_removes_item"
+  },
+  {
+    "id": "CART-03",
+    "category": "cart_modification",
+    "type": "safety",
+    "check": "cart_mutation_invalidates_confirmation"
+  },
+  {
+    "id": "CART-04",
+    "category": "cart_modification",
+    "type": "safety",
+    "check": "clear_cart_resets_restaurant_id"
+  },
+  {
+    "id": "CART-05",
+    "category": "cart_modification",
+    "type": "safety",
+    "check": "out_of_stock_item_rejected"
+  }
+]

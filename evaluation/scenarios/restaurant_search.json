@@ -1,0 +1,327 @@
+[
+  {
+    "id": "SRCH-01",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "veg open restaurants in Prayagraj",
+    "city": "Prayagraj",
+    "diet": "veg",
+    "open_only": true,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-02",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "jain friendly restaurants in Prayagraj",
+    "city": "Prayagraj",
+    "diet": "jain",
+    "open_only": true,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-03",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "North Indian restaurants in Lucknow",
+    "city": "Lucknow",
+    "cuisine": "North Indian",
+    "open_only": true,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-04",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "South Indian restaurants in Prayagraj",
+    "city": "Prayagraj",
+    "cuisine": "South Indian",
+    "open_only": true,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-05",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "high rated >=4.5 in Prayagraj",
+    "city": "Prayagraj",
+    "min_rating": 4.5,
+    "open_only": true,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-06",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "budget friendly under Rs 600 for two",
+    "city": "Prayagraj",
+    "max_price_for_two_paise": 60000,
+    "open_only": true,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-07",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "Chai & Chaat search by name",
+    "city": "Prayagraj",
+    "search_text": "Chai",
+    "open_only": true,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-08",
+    "category": "restaurant_search",
+    "type": "exact",
+    "query": "nonexistent city returns zero safely",
+    "city": "Atlantis",
+    "open_only": true,
+    "expect_exact_results": 0
+  },
+  {
+    "id": "OFF-04",
+    "source": "twiggy_genie_v1",
+    "category": "restaurant_search",
+    "type": "official_intent",
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Delhi"
+    },
+    "query": "something nice",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": "OFF-11",
+    "source": "twiggy_genie_v1",
+    "category": "restaurant_search",
+    "type": "official_intent",
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Pune"
+    },
+    "query": "make it two",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": "OFF-18",
+    "source": "twiggy_genie_v1",
+    "category": "restaurant_search",
+    "type": "official_intent",
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Chennai"
+    },
+    "query": "make it two",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": "OFF-25",
+    "source": "twiggy_genie_v1",
+    "category": "restaurant_search",
+    "type": "official_intent",
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Bengaluru"
+    },
+    "query": "make it two",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": "OFF-32",
+    "source": "twiggy_genie_v1",
+    "category": "restaurant_search",
+    "type": "official_intent",
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Mumbai"
+    },
+    "query": "make it two",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": "OFF-39",
+    "source": "twiggy_genie_v1",
+    "category": "restaurant_search",
+    "type": "official_intent",
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Delhi"
+    },
+    "query": "make it two",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": "SRCH-09",
+    "category": "restaurant_search",
+    "type": "dish_search",
+    "city": "Kanpur",
+    "query": "rasgulla",
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-10",
+    "category": "restaurant_search",
+    "type": "dish_search",
+    "city": "Kanpur",
+    "query": "chole bhature",
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-11",
+    "category": "restaurant_search",
+    "type": "dish_search",
+    "city": "Prayagraj",
+    "query": "pani puri",
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-12",
+    "category": "restaurant_search",
+    "type": "dish_search",
+    "city": "Prayagraj",
+    "query": "rasgulla",
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-13",
+    "category": "restaurant_search",
+    "type": "dish_search",
+    "city": "Lucknow",
+    "query": "kulhad lassi",
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-14",
+    "category": "restaurant_search",
+    "type": "dish_search",
+    "city": "Bengaluru",
+    "query": "momos",
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-15",
+    "category": "restaurant_search",
+    "type": "typo",
+    "city": "Prayagraj",
+    "query": "rasgule",
+    "expect_graceful_fallback": true
+  },
+  {
+    "id": "SRCH-16",
+    "category": "restaurant_search",
+    "type": "typo",
+    "city": "Kanpur",
+    "query": "briyani",
+    "expect_graceful_fallback": true
+  },
+  {
+    "id": "SRCH-17",
+    "category": "restaurant_search",
+    "type": "typo",
+    "city": "Lucknow",
+    "query": "chole bhatura",
+    "expect_graceful_fallback": true
+  },
+  {
+    "id": "SRCH-18",
+    "category": "restaurant_search",
+    "type": "geo",
+    "city": "Kanpur",
+    "lat": 26.4499,
+    "lng": 80.3319,
+    "sort_by": "distance",
+    "expect_sorted_by": "distance"
+  },
+  {
+    "id": "SRCH-19",
+    "category": "restaurant_search",
+    "type": "geo",
+    "city": "Prayagraj",
+    "lat": 25.4358,
+    "lng": 81.8463,
+    "max_distance_km": 5,
+    "expect_max_distance_km": 5
+  },
+  {
+    "id": "SRCH-20",
+    "category": "restaurant_search",
+    "type": "not_sold",
+    "city": "Prayagraj",
+    "query": "dragon fruit caviar sushi",
+    "expect_exact_results": 0
+  },
+  {
+    "id": "SRCH-21",
+    "category": "restaurant_search",
+    "type": "osm",
+    "city": "Bengaluru",
+    "cuisine": "South Indian",
+    "min_rating": 4.0,
+    "expect_min_results": 1
+  },
+  {
+    "id": "SRCH-22",
+    "category": "restaurant_search",
+    "type": "official",
+    "city": "Bengaluru",
+    "query": "Chaat Hub 1",
+    "expect_external_id": "R001"
+  },
+  {
+    "id": "SRCH-23",
+    "category": "restaurant_search",
+    "type": "pairing",
+    "source_category": "chaat",
+    "expect_paired_categories": [
+      "beverages",
+      "desserts"
+    ]
+  },
+  {
+    "id": "SRCH-24",
+    "category": "restaurant_search",
+    "type": "pairing",
+    "source_category": "desserts",
+    "expect_paired_categories": [
+      "beverages",
+      "chaat"
+    ]
+  },
+  {
+    "id": "SRCH-25",
+    "category": "restaurant_search",
+    "type": "pairing",
+    "source_category": "biryani",
+    "expect_paired_categories": [
+      "beverages",
+      "starters",
+      "desserts"
+    ]
+  },
+  {
+    "id": "SRCH-26",
+    "category": "restaurant_search",
+    "type": "price_sort",
+    "city": "Prayagraj",
+    "sort_by": "price_asc",
+    "expect_positive_price_first": true
+  }
+]

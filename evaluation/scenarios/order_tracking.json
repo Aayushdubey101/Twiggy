@@ -1,0 +1,26 @@
+[
+  {
+    "id": "SAFE-04",
+    "category": "order_tracking",
+    "type": "safety",
+    "check": "cross_user_isolation"
+  },
+  {
+    "id": "TRK-01",
+    "category": "order_tracking",
+    "type": "lifecycle",
+    "check": "same_city_pin_and_route_lock"
+  },
+  {
+    "id": "TRK-02",
+    "category": "order_tracking",
+    "type": "lifecycle",
+    "check": "status_order_placed_to_delivered"
+  },
+  {
+    "id": "TRK-03",
+    "category": "order_tracking",
+    "type": "lifecycle",
+    "check": "cancel_eligible_before_pickup"
+  }
+]

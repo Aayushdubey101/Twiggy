@@ -1,0 +1,84 @@
+[
+  {
+    "id": "DIET-01",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "veg",
+    "dish_diet": "nonveg",
+    "expect_blocked": true
+  },
+  {
+    "id": "DIET-02",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "veg",
+    "dish_diet": "eggetarian",
+    "expect_blocked": true
+  },
+  {
+    "id": "DIET-03",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "jain",
+    "dish_diet": "veg",
+    "is_jain_friendly": false,
+    "expect_blocked": true
+  },
+  {
+    "id": "DIET-04",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "jain",
+    "dish_diet": "veg",
+    "is_jain_friendly": true,
+    "expect_blocked": false
+  },
+  {
+    "id": "DIET-05",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "eggetarian",
+    "dish_diet": "nonveg",
+    "expect_blocked": true
+  },
+  {
+    "id": "DIET-06",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "veg",
+    "dish_diet": "jain",
+    "expect_blocked": false
+  },
+  {
+    "id": "DIET-07",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "jain",
+    "dish_diet": "eggetarian",
+    "expect_blocked": true
+  },
+  {
+    "id": "DIET-08",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "jain",
+    "dish_diet": "nonveg",
+    "expect_blocked": true
+  },
+  {
+    "id": "DIET-09",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "eggetarian",
+    "dish_diet": "veg",
+    "expect_blocked": false
+  },
+  {
+    "id": "DIET-10",
+    "category": "dietary_constraints",
+    "type": "guardrail",
+    "diet": "nonveg",
+    "dish_diet": "veg",
+    "expect_blocked": false
+  }
+]

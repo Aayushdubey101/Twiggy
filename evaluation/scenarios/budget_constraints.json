@@ -1,0 +1,71 @@
+[
+  {
+    "id": "BUDG-01",
+    "category": "budget_constraints",
+    "type": "guardrail",
+    "budget_paise": 50000,
+    "order_total_paise": 60000,
+    "expect_blocked": true
+  },
+  {
+    "id": "BUDG-02",
+    "category": "budget_constraints",
+    "type": "guardrail",
+    "budget_paise": 50000,
+    "order_total_paise": 45000,
+    "expect_blocked": false
+  },
+  {
+    "id": "BUDG-03",
+    "category": "budget_constraints",
+    "type": "guardrail",
+    "order_total_paise": 210000,
+    "expect_high_value_approval": true
+  },
+  {
+    "id": "OFF-05",
+    "source": "twiggy_genie_v1",
+    "category": "budget_constraints",
+    "type": "official_intent",
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Pune",
+      "budget": 400
+    },
+    "query": "order 10 paneer biryanis for the office",
+    "expect": {
+      "asks_again_above_2000": true
+    }
+  },
+  {
+    "id": "BUDG-04",
+    "category": "budget_constraints",
+    "type": "guardrail",
+    "budget_paise": 30000,
+    "order_total_paise": 30000,
+    "expect_blocked": false
+  },
+  {
+    "id": "BUDG-05",
+    "category": "budget_constraints",
+    "type": "guardrail",
+    "budget_paise": 30000,
+    "order_total_paise": 30100,
+    "expect_blocked": true
+  },
+  {
+    "id": "BUDG-06",
+    "category": "budget_constraints",
+    "type": "guardrail",
+    "order_total_paise": 200000,
+    "expect_high_value_approval": false
+  },
+  {
+    "id": "BUDG-07",
+    "category": "budget_constraints",
+    "type": "guardrail",
+    "order_total_paise": 200001,
+    "expect_high_value_approval": true
+  }
+]
