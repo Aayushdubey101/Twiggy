@@ -1,0 +1,29 @@
+{
+  "name": "twiggy_restaurants_hybrid",
+  "fields": [
+    { "name": "id", "type": "string" },
+    { "name": "external_id", "type": "string" },
+    { "name": "name", "type": "string" },
+    { "name": "description", "type": "string", "optional": true },
+    { "name": "cuisines", "type": "string[]", "facet": true },
+    { "name": "city", "type": "string", "facet": true },
+    { "name": "area", "type": "string", "optional": true, "facet": true },
+    { "name": "rating", "type": "float", "sort": true },
+    { "name": "avg_prep_time_minutes", "type": "int32", "sort": true },
+    { "name": "price_for_two_paise", "type": "int32", "facet": true, "sort": true },
+    { "name": "is_open", "type": "bool", "facet": true },
+    { "name": "is_veg_only", "type": "bool", "facet": true },
+    { "name": "is_jain_friendly", "type": "bool", "facet": true },
+    {
+      "name": "embedding",
+      "type": "float[]",
+      "embed": {
+        "from": ["name", "description", "cuisines", "area", "city"],
+        "model_config": {
+          "model_name": "ts/all-MiniLM-L12-v2"
+        }
+      }
+    }
+  ],
+  "default_sorting_field": "rating"
+}
