@@ -1,0 +1,25 @@
+{
+  "dataset_type": "local_development_mock",
+  "restaurant_count": 1200,
+  "dish_count": 30000,
+  "city_count": 15,
+  "city_distribution": {
+    "Prayagraj": 320,
+    "Lucknow": 120,
+    "Kanpur": 100,
+    "Varanasi": 100,
+    "Noida": 80,
+    "Delhi": 80,
+    "Agra": 50,
+    "Jaipur": 60,
+    "Udaipur": 40,
+    "Gurugram": 50,
+    "Mumbai": 50,
+    "Pune": 40,
+    "Bengaluru": 40,
+    "Hyderabad": 40,
+    "Kolkata": 30
+  },
+  "closed_restaurants": 143,
+  "unknown_allergen_dishes": 1040
+}
