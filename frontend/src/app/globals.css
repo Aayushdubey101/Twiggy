@@ -1,0 +1,10 @@
+@import "tailwindcss";
+@import "../styles/theme.css";
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "Geist", "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

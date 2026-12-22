@@ -1,0 +1,63 @@
+:root {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --surface-muted: #f0eee8;
+  --text: #18181b;
+  --text-muted: #52525b;
+  --border: #e4e1d8;
+  --brand: #1d5737;
+  --brand-hover: #246b43;
+  --brand-soft: #eff6f1;
+  --amber: #fbbf24;
+  --amber-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0c0b;
+    --surface: #18181b;
+    --surface-muted: #27272a;
+    --text: #f4f4f5;
+    --text-muted: #a1a1aa;
+    --border: #2e2e32;
+    --brand: #2d8a57;
+    --brand-hover: #36a367;
+    --brand-soft: #10261b;
+    --amber: #fbbf24;
+    --amber-soft: #3a2b0a;
+    --danger: #f87171;
+    --danger-soft: #3b1212;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface-muted) 25%,
+    var(--border) 50%,
+    var(--surface-muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
