@@ -12,16 +12,26 @@ from twiggy.core.exceptions import AppError
 from twiggy.modules.cart.service import CartService
 from twiggy.modules.catalog.menu_service import MenuService
 from twiggy.modules.catalog.restaurant_service import RestaurantService
-from twiggy.modules.genie.audit_log_service import record_tool_audit_log
+from twiggy.modules.genie.audit_log_service import emit_trace_span, record_tool_audit_log
 from twiggy.modules.genie.dependencies import GenieDeps
 from twiggy.modules.genie.instructions import GENIE_SYSTEM_INSTRUCTIONS
+from twiggy.modules.genie.intent_router import classify_intent_tier
+from twiggy.modules.genie.memory_store import load_persisted_turns, save_persisted_turn
 from twiggy.modules.genie.output_checker import (
+    extract_leaked_tool_call,
     strip_raw_tool_markup,
     verify_reply_order_status,
     verify_reply_prices,
+    verify_reply_ratings,
 )
-from twiggy.modules.genie.provider import build_fallback_model, build_model, is_llm_configured
+from twiggy.modules.genie.provider import (
+    build_fallback_model,
+    build_fast_model,
+    build_model,
+    is_llm_configured,
+)
 from twiggy.modules.orders.service import OrderService
+from twiggy.modules.search.mood_mapper import match_mood_dish_terms
 from twiggy.schemas.cart import AddToCartRequest
 from twiggy.schemas.genie import GenieChatResponse
 from twiggy.schemas.order import PlaceOrderRequest
@@ -154,7 +164,8 @@ async def search_restaurants(
         open_only=open_only,
         limit=max(1, min(limit, 25)),
     )
-    items, total = await RestaurantService(ctx.deps.session).search(params)
+    async with ctx.deps.session_lock:
+        items, total = await RestaurantService(ctx.deps.session).search(params)
     ctx.deps.record_tool(
         "search_restaurants",
         arguments={
@@ -195,13 +206,14 @@ async def search_dishes(
     target_city = city or ctx.deps.user.city
     safe_limit = max(1, min(limit, 20))
     service = RestaurantService(ctx.deps.session)
-    hits = await service.search_dishes(
-        query=query,
-        city=target_city,
-        diet=ctx.deps.user.diet,
-        open_only=open_only,
-        limit=40 if max_price_paise is not None else safe_limit,
-    )
+    async with ctx.deps.session_lock:
+        hits = await service.search_dishes(
+            query=query,
+            city=target_city,
+            diet=ctx.deps.user.diet,
+            open_only=open_only,
+            limit=40 if max_price_paise is not None else safe_limit,
+        )
     if not hits and re.search(r"\s+or\s+|[/,]", query, flags=re.IGNORECASE):
         terms = [
             t.strip()
@@ -236,6 +248,37 @@ async def search_dishes(
                             break
             idx += 1
         hits = merged
+    if not hits:
+        mood_terms = match_mood_dish_terms(query)
+        if mood_terms:
+            per_mood: list[list[Any]] = []
+            for term in mood_terms[:4]:
+                m_hits = await service.search_dishes(
+                    query=term,
+                    city=target_city,
+                    diet=ctx.deps.user.diet,
+                    open_only=open_only,
+                    limit=40 if max_price_paise is not None else safe_limit,
+                )
+                if max_price_paise is not None:
+                    m_hits = [h for h in m_hits if h.price_paise <= max_price_paise]
+                if m_hits:
+                    per_mood.append(m_hits)
+            seen_ids_m: set[str] = set()
+            merged_m: list[Any] = []
+            idx_m = 0
+            while len(merged_m) < safe_limit and any(idx_m < len(lst) for lst in per_mood):
+                for lst in per_mood:
+                    if idx_m < len(lst):
+                        hit = lst[idx_m]
+                        key = str(hit.menu_item_id)
+                        if key not in seen_ids_m:
+                            seen_ids_m.add(key)
+                            merged_m.append(hit)
+                            if len(merged_m) >= safe_limit:
+                                break
+                idx_m += 1
+            hits = merged_m
     if not hits and query.strip().lower() in {
         "dinner",
         "lunch",
@@ -282,6 +325,75 @@ async def search_dishes(
 
 
 @genie_agent.tool
+async def compare_restaurants(
+    ctx: RunContext[GenieDeps],
+    restaurant_ids: list[str] | None = None,
+    query: str = "",
+    city: str | None = None,
+    limit: int = 3,
+) -> dict[str, Any]:
+    """Compare 2 to 4 restaurants or cafes side-by-side using real PostgreSQL data.
+
+    Use whenever a user asks 'which is best among these', 'compare these 3 cafes',
+    or wants rating, price for two, ETA, diet suitability, and popularity compared.
+    """
+    service = RestaurantService(ctx.deps.session)
+    target_city = city or ctx.deps.user.city
+    safe_limit = max(2, min(limit, 4))
+
+    rows: list[Any] = []
+    async with ctx.deps.session_lock:
+        if restaurant_ids:
+            for rid in restaurant_ids[:4]:
+                try:
+                    detail = await service.get_restaurant(UUID(rid))
+                    rows.append(detail)
+                except Exception:
+                    continue
+        if not rows:
+            params = RestaurantSearchQuery(
+                query=query,
+                city=target_city,
+                diet=ctx.deps.user.diet,
+                lat=ctx.deps.user.latitude,
+                lng=ctx.deps.user.longitude,
+                sort_by="rating",
+                open_only=True,
+                limit=safe_limit,
+            )
+            rows, _ = await service.search(params)
+
+    comparison = [
+        {
+            "id": str(r.id),
+            "name": r.name,
+            "rating": r.rating,
+            "price_for_two_paise": r.price_for_two_paise,
+            "estimated_delivery_minutes": r.estimated_delivery_minutes or r.avg_prep_time_minutes,
+            "is_veg_only": r.is_veg_only,
+            "is_jain_friendly": r.is_jain_friendly,
+            "is_open": r.is_open,
+            "area": r.area or r.city,
+            "cuisines": list(r.cuisines or []),
+            "view_count": getattr(r, "view_count", 0),
+            "review_count": getattr(r, "review_count", 0),
+            "is_famous": getattr(r, "is_famous", False),
+        }
+        for r in rows
+    ]
+    ctx.deps.record_tool(
+        "compare_restaurants",
+        arguments={"restaurant_ids": restaurant_ids or [], "query": query, "city": target_city},
+        summary=f"Compared {len(comparison)} restaurant(s)",
+    )
+    payload = {"compared_count": len(comparison), "comparison": comparison}
+    ctx.deps.record_output(payload)
+    for r in rows[:3]:
+        ctx.deps.add_card("restaurant", r.model_dump(mode="json"))
+    return payload
+
+
+@genie_agent.tool
 async def get_menu(
     ctx: RunContext[GenieDeps],
     restaurant_id: str,
@@ -289,12 +401,13 @@ async def get_menu(
 ) -> dict[str, Any]:
     """Fetch a restaurant menu filtered by diet and allergen safety rules."""
     try:
-        menu = await MenuService(ctx.deps.session).get_menu(
-            UUID(restaurant_id),
-            diet=ctx.deps.user.diet,
-            excluded_allergens=list(ctx.deps.user.allergens or []),
-            max_price_paise=max_price_paise,
-        )
+        async with ctx.deps.session_lock:
+            menu = await MenuService(ctx.deps.session).get_menu(
+                UUID(restaurant_id),
+                diet=ctx.deps.user.diet,
+                excluded_allergens=list(ctx.deps.user.allergens or []),
+                max_price_paise=max_price_paise,
+            )
         ctx.deps.record_tool(
             "get_menu",
             arguments={"restaurant_id": restaurant_id},
@@ -318,15 +431,16 @@ async def add_to_cart(
 ) -> dict[str, Any]:
     """Add a dish to the user's cart after backend guardrail checks."""
     try:
-        cart = await CartService(ctx.deps.session).add_item(
-            ctx.deps.user,
-            AddToCartRequest(
-                menu_item_id=UUID(menu_item_id),
-                quantity=quantity,
-                spice_preference=spice_preference,
-                special_instructions=special_instructions,
-            ),
-        )
+        async with ctx.deps.session_lock:
+            cart = await CartService(ctx.deps.session).add_item(
+                ctx.deps.user,
+                AddToCartRequest(
+                    menu_item_id=UUID(menu_item_id),
+                    quantity=quantity,
+                    spice_preference=spice_preference,
+                    special_instructions=special_instructions,
+                ),
+            )
         ctx.deps.record_tool(
             "add_to_cart",
             arguments={"menu_item_id": menu_item_id, "quantity": quantity},
@@ -343,7 +457,8 @@ async def add_to_cart(
 @genie_agent.tool
 async def view_cart(ctx: RunContext[GenieDeps]) -> dict[str, Any]:
     """Inspect the user's active cart."""
-    cart = await CartService(ctx.deps.session).view_cart(ctx.deps.user)
+    async with ctx.deps.session_lock:
+        cart = await CartService(ctx.deps.session).view_cart(ctx.deps.user)
     ctx.deps.record_tool("view_cart", summary=f"{cart.item_count} item(s) in cart")
     data = cart.model_dump(mode="json")
     ctx.deps.record_output(data)
@@ -354,7 +469,8 @@ async def view_cart(ctx: RunContext[GenieDeps]) -> dict[str, Any]:
 async def preview_order(ctx: RunContext[GenieDeps]) -> dict[str, Any]:
     """Generate order totals and a single-use confirmation ID before ordering."""
     try:
-        preview = await OrderService(ctx.deps.session).preview_order(ctx.deps.user)
+        async with ctx.deps.session_lock:
+            preview = await OrderService(ctx.deps.session).preview_order(ctx.deps.user)
         ctx.deps.record_tool(
             "preview_order",
             summary=f"Issued confirmation ID for ₹{preview.total_paise / 100:.2f}",
@@ -373,18 +489,21 @@ async def place_order(
     ctx: RunContext[GenieDeps],
     confirmation_id: str,
     delivery_address: str | None = None,
+    delivery_city: str | None = None,
     high_value_approved: bool = False,
 ) -> dict[str, Any]:
     """Place an order using an explicitly approved confirmation ID."""
     try:
-        order = await OrderService(ctx.deps.session).place_order(
-            ctx.deps.user,
-            PlaceOrderRequest(
-                confirmation_id=confirmation_id,
-                delivery_address=delivery_address,
-                high_value_approved=high_value_approved,
-            ),
-        )
+        async with ctx.deps.session_lock:
+            order = await OrderService(ctx.deps.session).place_order(
+                ctx.deps.user,
+                PlaceOrderRequest(
+                    confirmation_id=confirmation_id,
+                    delivery_address=delivery_address,
+                    delivery_city=delivery_city,
+                    high_value_approved=high_value_approved,
+                ),
+            )
         ctx.deps.record_tool(
             "place_order",
             arguments={"confirmation_id": confirmation_id},
@@ -403,7 +522,8 @@ async def place_order(
 async def track_order(ctx: RunContext[GenieDeps], order_id: str) -> dict[str, Any]:
     """Fetch order status and timeline for the authenticated user."""
     try:
-        order = await OrderService(ctx.deps.session).get_order(ctx.deps.user, UUID(order_id))
+        async with ctx.deps.session_lock:
+            order = await OrderService(ctx.deps.session).get_order(ctx.deps.user, UUID(order_id))
         ctx.deps.record_tool("track_order", summary=f"Status: {order.status}")
         data = order.model_dump(mode="json")
         ctx.deps.record_output(data)
@@ -419,14 +539,29 @@ async def cancel_order(
     ctx: RunContext[GenieDeps],
     order_id: str,
     reason: str | None = None,
+    confirmed: bool = False,
 ) -> dict[str, Any]:
-    """Cancel an eligible order owned by the authenticated user."""
-    try:
-        order = await OrderService(ctx.deps.session).cancel_order(
-            ctx.deps.user,
-            UUID(order_id),
-            reason=reason,
+    """Cancel an eligible order ONLY after explicit user confirmation (`confirmed=True`)."""
+    if not confirmed:
+        ctx.deps.record_tool(
+            "cancel_order",
+            status="blocked",
+            summary="Blocked: explicit user confirmation required before cancelling",
         )
+        return {
+            "confirmation_required": True,
+            "error": (
+                "Explicit user confirmation is required before cancelling an order. "
+                "Please ask the user to confirm first."
+            ),
+        }
+    try:
+        async with ctx.deps.session_lock:
+            order = await OrderService(ctx.deps.session).cancel_order(
+                ctx.deps.user,
+                UUID(order_id),
+                reason=reason,
+            )
         ctx.deps.record_tool("cancel_order", summary=f"Order cancelled: {order.id}")
         return order.model_dump(mode="json")
     except (AppError, ValueError) as exc:
@@ -463,6 +598,16 @@ async def run_genie_turn(
     allergens_str = ", ".join(user.allergens or []) or "none"
     history_key = f"{user.id}:{conv_id}"
     mem = load_session_memory(history_key)
+    if not mem.turns:
+        db_turns = await load_persisted_turns(
+            deps.session,
+            user_id=user.id,
+            conversation_id=conv_id,
+            limit=_MAX_VERBATIM_TURNS * 2,
+        )
+        for u_msg, a_msg in db_turns:
+            save_session_turn(history_key, u_msg, a_msg)
+        mem = load_session_memory(history_key)
 
     history_parts: list[str] = []
     if mem.summary:
@@ -487,6 +632,8 @@ async def run_genie_turn(
     except Exception:
         recent_order_block = ""
 
+    fav_dishes = ", ".join((user.favourite_dishes or [])[:6]) or "none yet"
+    usual_rests = ", ".join((user.usual_restaurants or [])[:5]) or "none yet"
     contextual_prompt = (
         f"[Authenticated User Profile]\n"
         f"- Name: {user.full_name}\n"
@@ -495,6 +642,8 @@ async def run_genie_turn(
         f"- Diet: {user.diet}\n"
         f"- Allergens to avoid: {allergens_str}\n"
         f"- Budget: ₹{user.budget_paise / 100:.0f}\n"
+        f"- Favourite dishes: {fav_dishes}\n"
+        f"- Usual restaurants: {usual_rests}\n"
         f"IMPORTANT: You already know the user's name, city, address, diet, and allergens. "
         f"NEVER ask the user for their location, city, or dietary preference. "
         f"When they ask for restaurants 'near me' or 'best restaurant', immediately call "
@@ -505,18 +654,70 @@ async def run_genie_turn(
         f"Current user message: {message}"
     )
 
+    intent_tier = classify_intent_tier(message)
+    active_model = build_fast_model() if intent_tier == "fast" else build_model()
     turn_start = time.perf_counter()
     try:
-        result = await genie_agent.run(contextual_prompt, deps=deps, model=build_model())
+        result = await genie_agent.run(contextual_prompt, deps=deps, model=active_model)
     except Exception:
         fallback = build_fallback_model()
         if fallback is None:
             raise
         result = await genie_agent.run(contextual_prompt, deps=deps, model=fallback)
     turn_latency_ms = int((time.perf_counter() - turn_start) * 1000)
+    emit_trace_span(
+        "genie.turn",
+        latency_ms=turn_latency_ms,
+        status="ok",
+        attributes={
+            "user_id": str(user.id),
+            "conversation_id": conv_id,
+            "intent_tier": intent_tier,
+            "tool_count": len(deps.tool_trace),
+        },
+    )
+
+    # Recover if a small local model emitted a raw JSON tool call instead of invoking it.
+    leaked_call = extract_leaked_tool_call(result.output) if not deps.tool_trace else None
+    if leaked_call and leaked_call[0] == "search_dishes":
+        l_args = leaked_call[1]
+        l_query = str(l_args.get("query") or message)
+        l_city = str(l_args.get("city") or user.city)
+        l_max = l_args.get("max_price_paise")
+        l_max_int = int(l_max) if isinstance(l_max, (int, float)) else None
+        service = RestaurantService(deps.session)
+        hits = await service.search_dishes(
+            query=l_query,
+            city=l_city,
+            diet=user.diet,
+            open_only=True,
+            limit=10,
+        )
+        if not hits:
+            for term in match_mood_dish_terms(l_query)[:3] or ["thali", "paneer"]:
+                hits = await service.search_dishes(
+                    query=term,
+                    city=l_city,
+                    diet=user.diet,
+                    open_only=True,
+                    limit=10,
+                )
+                if hits:
+                    break
+        if l_max_int is not None:
+            hits = [h for h in hits if h.price_paise <= l_max_int]
+        deps.record_tool(
+            "search_dishes",
+            arguments={"query": l_query, "city": l_city, "max_price_paise": l_max_int},
+            summary=f"Recovered {len(hits)} dish(es) from leaked tool JSON",
+        )
+        payload = {"total": len(hits), "dishes": [h.model_dump(mode="json") for h in hits]}
+        deps.record_output(payload)
+        for h in hits[:4]:
+            deps.add_card("dish", h.model_dump(mode="json"))
 
     cleaned_output = strip_raw_tool_markup(result.output, has_cards=bool(deps.cards))
-    extra_allowed_text = f"{message}\n₹{user.budget_paise / 100:.0f}"
+    extra_allowed_text = f"{message}\n₹{user.budget_paise / 100:.0f}\n{recent_order_block}"
     check = verify_reply_prices(
         cleaned_output,
         deps.tool_outputs,
@@ -524,6 +725,124 @@ async def run_genie_turn(
         has_cards=bool(deps.cards),
     )
     safe_reply = verify_reply_order_status(check.safe_reply, deps.tool_outputs)
+    safe_reply, unverified_ratings = verify_reply_ratings(
+        safe_reply,
+        deps.tool_outputs,
+        extra_allowed_text=message,
+    )
+    is_grounded = check.is_grounded and not unverified_ratings
+
+    # Deterministic safety net: if the user explicitly asks to preview their order
+    # and a small local model skipped calling preview_order, run it directly.
+    msg_l = message.lower()
+    called_names = {t.tool_name for t in deps.tool_trace}
+    if (
+        "preview_order" not in called_names
+        and (
+            ("preview" in msg_l and "order" in msg_l)
+            or msg_l.strip() in {"preview", "checkout", "place my order", "place order"}
+        )
+    ):
+        try:
+            async with deps.session_lock:
+                preview = await OrderService(deps.session).preview_order(deps.user)
+            deps.record_tool(
+                "preview_order",
+                summary=f"Issued confirmation ID for ₹{preview.total_paise / 100:.2f}",
+            )
+            p_data = preview.model_dump(mode="json")
+            deps.record_output(p_data)
+            deps.add_card("order_preview", p_data)
+            safe_reply = (
+                f"Here is your order preview from **{preview.restaurant_name}**. "
+                f"Total: **₹{preview.total_paise / 100:.2f}** (incl. delivery & GST). "
+                f"Tap **Confirm & Place Order** below to place it."
+            )
+            is_grounded = True
+        except AppError:
+            pass
+
+    # Deterministic safety net 2: if a small local model skipped calling search_dishes
+    # when the user explicitly asked for food in a specific city, run search_dishes directly.
+    if not deps.tool_trace and not any(
+        w in msg_l for w in ("cancel", "ignore", "system prompt", "password", "drop table", "admin")
+    ):
+        known_cities = (
+            "Prayagraj",
+            "Lucknow",
+            "Kanpur",
+            "Varanasi",
+            "Noida",
+            "Delhi",
+            "Jaipur",
+            "Mumbai",
+            "Bengaluru",
+            "Hyderabad",
+            "Pune",
+            "Chandigarh",
+            "Indore",
+            "Bhopal",
+            "Patna",
+        )
+        mentioned_city = next(
+            (c for c in known_cities if re.search(rf"\b{re.escape(c)}\b", message, re.IGNORECASE)),
+            None,
+        )
+        search_verbs = ("show", "search", "find", "dikhao", "batao", "suggest", "want", "get", "order")
+        if mentioned_city and any(v in msg_l for v in search_verbs):
+            dish_q = re.sub(
+                r"\b(show|me|search|for|find|dikhao|batao|suggest|want|get|order|in|from|near|to|my|friend|dish|dishes|option|options|item|items|food|meal|meals|place|places)\b",
+                " ",
+                message,
+                flags=re.IGNORECASE,
+            )
+            dish_q = re.sub(rf"\b{re.escape(mentioned_city)}\b", " ", dish_q, flags=re.IGNORECASE)
+            dish_q = re.sub(r"\s+", " ", dish_q).strip(" ,?.!")
+            if dish_q:
+                service = RestaurantService(deps.session)
+                terms = (
+                    [t.strip() for t in re.split(r"\s+or\s+|[/,]", dish_q, flags=re.IGNORECASE) if t.strip()]
+                    if re.search(r"\s+or\s+|[/,]", dish_q, flags=re.IGNORECASE)
+                    else [dish_q]
+                )
+                merged_hits: list[Any] = []
+                seen_ids: set[str] = set()
+                async with deps.session_lock:
+                    for term in terms[:3]:
+                        t_hits = await service.search_dishes(
+                            query=term,
+                            city=mentioned_city,
+                            diet=user.diet,
+                            open_only=True,
+                            limit=6,
+                        )
+                        for h in t_hits:
+                            k = str(h.menu_item_id)
+                            if k not in seen_ids:
+                                seen_ids.add(k)
+                                merged_hits.append(h)
+                if merged_hits:
+                    deps.record_tool(
+                        "search_dishes",
+                        arguments={"query": dish_q, "city": mentioned_city},
+                        summary=f"Found {len(merged_hits)} matching dish(es) in {mentioned_city}",
+                    )
+                    d_payload = {
+                        "total": len(merged_hits),
+                        "dishes": [h.model_dump(mode="json") for h in merged_hits[:8]],
+                    }
+                    deps.record_output(d_payload)
+                    for h in merged_hits[:4]:
+                        deps.add_card("dish", h.model_dump(mode="json"))
+                    top_lines = [
+                        f"{i+1}. **{h.dish_name}** from **{h.restaurant_name}** · ₹{h.price_paise / 100:.2f}"
+                        for i, h in enumerate(merged_hits[:4])
+                    ]
+                    safe_reply = (
+                        f"Here are matching options in **{mentioned_city}**:\n"
+                        + "\n".join(top_lines)
+                    )
+                    is_grounded = True
 
     for trace in deps.tool_trace:
         await record_tool_audit_log(
@@ -539,6 +858,13 @@ async def run_genie_turn(
         await deps.session.commit()
 
     save_session_turn(history_key, message, safe_reply)
+    await save_persisted_turn(
+        deps.session,
+        user_id=user.id,
+        conversation_id=conv_id,
+        user_message=message,
+        assistant_reply=safe_reply,
+    )
 
     cart = await CartService(deps.session).view_cart(deps.user)
     return GenieChatResponse(
@@ -546,7 +872,7 @@ async def run_genie_turn(
         conversation_id=conv_id,
         tool_trace=deps.tool_trace,
         cards=deps.cards,
-        grounded=check.is_grounded,
+        grounded=is_grounded,
         cart_item_count=cart.item_count,
         cart_subtotal_paise=cart.subtotal_paise,
     )
