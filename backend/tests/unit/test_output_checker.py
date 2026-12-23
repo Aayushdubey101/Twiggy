@@ -34,4 +34,6 @@ def test_hallucinated_price_is_blocked() -> None:
     )
     assert res.is_grounded is False
     assert res.unverified_prices_inr == [49]
-    assert "verified results" in res.safe_reply.lower()
+    assert "49" not in res.safe_reply
+    assert "(price unverified)" in res.safe_reply
+    assert "Rasgulla" in res.safe_reply
