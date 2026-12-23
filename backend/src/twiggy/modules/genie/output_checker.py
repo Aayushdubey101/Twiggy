@@ -13,24 +13,47 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-# Matches ₹250, ₹1,200, ₹180.50, Rs. 250, INR 300
+# Matches ₹250, ₹1,200, ₹180.50, Rs. 250, INR 300 (word-bounded to avoid matching 'stars')
 _PRICE_RE = re.compile(
-    r"(?:₹|rs\.?|inr)\s*(\d[\d,]*(?:\.\d{1,2})?)",
+    r"(?:₹|\brs\.?|\binr\b)\s*(\d[\d,]*(?:\.\d{1,2})?)",
     re.IGNORECASE,
 )
 
-# Matches leaked raw LLM tool-call blocks or orphaned JSON tool calls ending in </tool_call>
+# Matches leaked raw LLM tool-call blocks, including orphaned JSON tool calls without </tool_call>
 _TOOL_CALL_BLOCK_RE = re.compile(
-    r"<tool_call>.*?</tool_call>|(?:\w+\s*)?\{[^{}]*\"name\"\s*:\s*\"[^\"]+\"[^{}]*\"arguments\"\s*:\s*\{[^{}]*\}[^{}]*\}\s*</tool_call>|</?tool_call>",
+    r"<tool_call>.*?</tool_call>|(?:\w+\s*)?\{[^{}]*\"name\"\s*:\s*\"[^\"]+\"[^{}]*\"arguments\"\s*:\s*\{[^{}]*\}[^{}]*\}(?:\s*</tool_call>)?|</?tool_call>",
     re.IGNORECASE | re.DOTALL,
 )
+
+
+def extract_leaked_tool_call(reply: str) -> tuple[str, dict[str, Any]] | None:
+    """Detect a leaked raw JSON tool call (`{"name": ..., "arguments": {...}}`) in text."""
+    import json
+
+    match = re.search(
+        r"\{[^{}]*\"name\"\s*:\s*\"([a-z_]+)\"[^{}]*\"arguments\"\s*:\s*(\{[^{}]*\})[^{}]*\}",
+        reply,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if not match:
+        return None
+    tool_name = match.group(1)
+    try:
+        args = json.loads(match.group(2))
+        if isinstance(args, dict):
+            return tool_name, args
+    except (ValueError, TypeError):
+        return None
+    return None
 
 
 def strip_raw_tool_markup(reply: str, *, has_cards: bool = False) -> str:
     """Remove leaked raw `<tool_call>` XML/JSON markup from model output."""
     cleaned = _TOOL_CALL_BLOCK_RE.sub("", reply).strip()
-    if not cleaned and has_cards:
-        return "Here are the matching results from our menu."
+    if not cleaned:
+        if has_cards:
+            return "Here are the matching results from our menu."
+        return "I could not complete that lookup right now. Please try rephrasing your request."
     return cleaned
 
 
@@ -103,13 +126,8 @@ def verify_reply_prices(
 
     if fallback_message is not None:
         safe = fallback_message
-    elif has_cards:
-        safe = (
-            "Here are the verified results from our menu. "
-            "Please refer to the cards for exact prices."
-        )
     else:
-        # Redact only the unverified currency tokens instead of wiping the whole answer.
+        # Redact only the unverified currency tokens so helpful names/cards stay intact.
         def _redact(match: re.Match[str]) -> str:
             raw = match.group(1).replace(",", "")
             try:
@@ -203,3 +221,46 @@ def verify_reply_order_status(reply: str, tool_outputs: list[Any]) -> str:
         pretty = latest_status.replace("_", " ").title()
         return f"Your order status is currently **{pretty}**. Check the card below for details."
     return reply
+
+
+_RATING_RE = re.compile(r"\b([0-5](?:\.\d{1,2})?)\s*(?:★|stars?|/5)\b", re.IGNORECASE)
+
+
+def _collect_allowed_ratings(payload: Any, out: set[float]) -> None:
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            if str(key).lower() in {"rating", "restaurant_rating"} and isinstance(
+                value, (int, float)
+            ):
+                out.add(round(float(value), 1))
+            _collect_allowed_ratings(value, out)
+    elif isinstance(payload, list):
+        for item in payload:
+            _collect_allowed_ratings(item, out)
+
+
+def verify_reply_ratings(
+    reply: str,
+    tool_outputs: list[Any],
+    *,
+    extra_allowed_text: str = "",
+) -> tuple[str, list[float]]:
+    """Redact rating claims (e.g. '4.9 stars') absent from current-turn tool outputs."""
+    allowed: set[float] = set()
+    for output in tool_outputs:
+        _collect_allowed_ratings(output, allowed)
+    if extra_allowed_text:
+        for match in _RATING_RE.finditer(extra_allowed_text):
+            allowed.add(round(float(match.group(1)), 1))
+
+    unverified: list[float] = []
+
+    def _check(match: re.Match[str]) -> str:
+        val = round(float(match.group(1)), 1)
+        if any(abs(val - a) <= 0.15 for a in allowed):
+            return match.group(0)
+        unverified.append(val)
+        return "(rating unverified)"
+
+    cleaned = _RATING_RE.sub(_check, reply)
+    return cleaned, sorted(set(unverified))
