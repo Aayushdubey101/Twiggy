@@ -50,15 +50,29 @@ def is_llm_configured(settings: Settings | None = None) -> bool:
 
 def build_fallback_model() -> Model | None:
     """Return an optional backup Model when LLM_FALLBACK_PROVIDER is configured."""
-    fallback_provider = os.getenv("LLM_FALLBACK_PROVIDER", "").strip().lower()
-    fallback_model = os.getenv("LLM_FALLBACK_MODEL", "").strip()
+    cfg_base = get_settings()
+    fallback_provider = (
+        (cfg_base.llm_fallback_provider or os.getenv("LLM_FALLBACK_PROVIDER", "")).strip().lower()
+    )
+    fallback_model = (
+        cfg_base.llm_fallback_model or os.getenv("LLM_FALLBACK_MODEL", "")
+    ).strip()
     if not fallback_provider or not fallback_model or fallback_provider not in SUPPORTED_PROVIDERS:
         return None
-    cfg = get_settings().model_copy(
+    cfg = cfg_base.model_copy(
         update={"llm_provider": fallback_provider, "llm_model": fallback_model}
     )
     if not is_llm_configured(cfg):
         return None
+    return build_model(cfg)
+
+
+def build_fast_model(settings: Settings | None = None) -> Model:
+    """Return lightweight model for simple intents when LLM_FAST_MODEL is configured."""
+    cfg = settings or get_settings()
+    fast_name = cfg.llm_fast_model.strip()
+    if fast_name:
+        return build_model(cfg.model_copy(update={"llm_model": fast_name}))
     return build_model(cfg)
 
 
@@ -79,8 +93,10 @@ def build_model(settings: Settings | None = None) -> Model:
             ),
         )
     if provider == "gemini":
+        # Guard against leftover local Ollama tag (e.g. 'qwen2.5:7b') on cloud deploy.
+        resolved = model_name if model_name and ":" not in model_name else "gemini-2.5-flash"
         return GoogleModel(
-            model_name,
+            resolved,
             provider=GoogleProvider(api_key=cfg.gemini_api_key.strip()),
         )
     if provider == "groq":
