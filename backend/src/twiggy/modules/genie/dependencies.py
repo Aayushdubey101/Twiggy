@@ -1,5 +1,6 @@
 """Runtime dependency container injected into Twiggy Genie tool calls."""
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -15,6 +16,7 @@ class GenieDeps:
 
     user: User
     session: AsyncSession
+    session_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     tool_trace: list[ToolCallTraceItem] = field(default_factory=list)
     tool_outputs: list[Any] = field(default_factory=list)
     cards: list[GenieCard] = field(default_factory=list)
