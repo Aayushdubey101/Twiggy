@@ -56,11 +56,26 @@ class Settings(BaseSettings):
     # Default to local Ollama; switch to gemini, groq, or openai for deployment.
     llm_provider: str = "ollama"
     llm_model: str = "qwen2.5:7b"
+    llm_fast_model: str = ""
+    llm_fallback_provider: str = ""
+    llm_fallback_model: str = ""
     ollama_base_url: str = "http://localhost:11434/v1"
     gemini_api_key: str = ""
     groq_api_key: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
     openai_api_key: str = ""
+
+    # Voice ordering via Sarvam AI (STT + TTS for Indian languages & Hinglish).
+    sarvam_api_key: str = ""
+    sarvam_base_url: str = "https://api.sarvam.ai"
+    sarvam_stt_model: str = "saaras:v4"
+    sarvam_stt_mode: str = "transcribe"
+    sarvam_stt_language_code: str = "en-IN"
+    sarvam_tts_model: str = "bulbul:v3"
+    sarvam_tts_voice: str = "shubh"
+    sarvam_tts_language_code: str = "hi-IN"
+    sarvam_tts_pace: float = 1.0
+    sarvam_tts_sample_rate: int = 24000
 
     mcp_path: str = "/mcp"
     confirmation_ttl_seconds: int = 600
