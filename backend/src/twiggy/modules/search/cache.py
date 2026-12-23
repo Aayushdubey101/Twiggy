@@ -50,3 +50,24 @@ async def set_cached_json(
         await get_redis_client().setex(key, ttl_seconds, serialized)
     except Exception:
         logger.debug("Redis cache set skipped for %s", key, exc_info=True)
+
+
+async def invalidate_cache_namespace(namespace: str) -> int:
+    """Delete cached keys under a namespace prefix (fail-open).
+
+    Returns number of keys deleted so callers can log/verify invalidation.
+    """
+    deleted = 0
+    pattern = f"twiggy:cache:{namespace}:*"
+    try:
+        client = get_redis_client()
+        cursor = 0
+        while True:
+            cursor, keys = await client.scan(cursor=cursor, match=pattern, count=200)
+            if keys:
+                deleted += int(await client.delete(*keys))
+            if cursor == 0:
+                break
+    except Exception:
+        logger.debug("Redis cache invalidation skipped for %s", namespace, exc_info=True)
+    return deleted

@@ -87,6 +87,7 @@ def search_restaurant_hybrid_external_ids(
         "exclude_fields": "embedding",
         "per_page": limit,
         "prefix": False,
+        "drop_tokens_threshold": 0,
     }
     if filters:
         params["filter_by"] = " && ".join(filters)
@@ -97,11 +98,20 @@ def search_restaurant_hybrid_external_ids(
             client.collections[collection_name("restaurants_hybrid")].documents.search(params)
         )
         hits: list[dict[str, Any]] = response.get("hits", [])
-        return [
-            str(hit["document"]["external_id"])
-            for hit in hits
-            if "document" in hit and "external_id" in hit["document"]
-        ]
+        results: list[str] = []
+        for hit in hits:
+            doc = hit.get("document")
+            if not isinstance(doc, dict) or "external_id" not in doc:
+                continue
+            highlights = hit.get("highlights") or []
+            has_text_match = isinstance(highlights, list) and len(highlights) > 0
+            # Never return unrelated vector-only fallback hits for nonsense queries.
+            vec_dist = hit.get("vector_distance")
+            if not has_text_match:
+                if vec_dist is None or float(vec_dist) > 0.35:
+                    continue
+            results.append(str(doc["external_id"]))
+        return results
     except Exception:
         logger.debug("Typesense hybrid search unavailable; keeping SQL results", exc_info=True)
         return None
