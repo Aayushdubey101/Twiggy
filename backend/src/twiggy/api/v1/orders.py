@@ -1,10 +1,15 @@
 """Authenticated order preview, placement, tracking, and cancellation API routes."""
 
+import asyncio
+import json
+from collections.abc import AsyncIterator
 from uuid import UUID
 
 from fastapi import APIRouter, Query, status
+from fastapi.responses import StreamingResponse
 
 from twiggy.api.middleware.authentication import CurrentUserDep
+from twiggy.database.session import get_session_factory
 from twiggy.dependencies import DbSessionDep
 from twiggy.modules.orders.service import OrderService
 from twiggy.schemas.order import (
@@ -45,6 +50,53 @@ async def list_orders(
 ) -> list[OrderResponse]:
     """List orders belonging to the authenticated user."""
     return await OrderService(session).list_orders(current_user, limit=limit, offset=offset)
+
+
+@router.get("/stream")
+async def stream_order_updates(
+    current_user: CurrentUserDep,
+    limit: int = Query(default=5, ge=1, le=20),
+) -> StreamingResponse:
+    """Push live order status changes to the authenticated user over SSE."""
+
+    async def event_stream() -> AsyncIterator[str]:
+        last_seen: dict[str, str] = {}
+        seeded = False
+        # Cap each SSE connection cleanly (120 * 5s = 10 min) to avoid leaked sockets.
+        for _ in range(120):
+            try:
+                async with get_session_factory()() as session:
+                    orders = await OrderService(session).list_orders(current_user, limit=limit)
+                if not seeded:
+                    last_seen = {str(o.id): o.status for o in orders}
+                    seeded = True
+                    yield "event: ready\ndata: {\"status\":\"listening\"}\n\n"
+                else:
+                    emitted = False
+                    for ord_item in orders:
+                        oid = str(ord_item.id)
+                        if last_seen.get(oid) != ord_item.status:
+                            last_seen[oid] = ord_item.status
+                            yield (
+                                "event: order_update\ndata: "
+                                f"{json.dumps(ord_item.model_dump(mode='json'))}\n\n"
+                            )
+                            emitted = True
+                    if not emitted:
+                        yield ": keepalive\n\n"
+            except Exception:
+                yield ": retry\n\n"
+            await asyncio.sleep(5)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/{order_id}", response_model=OrderResponse)

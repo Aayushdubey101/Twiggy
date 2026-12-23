@@ -7,8 +7,9 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from twiggy.api.middleware.authentication import CurrentUserDep
-from twiggy.core.exceptions import NotFoundError
+from twiggy.core.exceptions import ConflictError, NotFoundError
 from twiggy.database.models.payment import Payment
+from twiggy.database.models.restaurant import Restaurant
 from twiggy.dependencies import DbSessionDep
 from twiggy.modules.orders.service import OrderService
 
@@ -75,6 +76,13 @@ async def confirm_payment(
     order = await OrderService(session).get_order(current_user, order_id)
     if order.status == "CANCELLED":
         raise NotFoundError("Cancelled orders cannot be paid")
+    # Pre-payment recheck: confirm restaurant is still active before accepting payment.
+    rest_res = await session.execute(
+        select(Restaurant).where(Restaurant.id == order.restaurant_id)
+    )
+    restaurant = rest_res.scalar_one_or_none()
+    if restaurant is None or restaurant.status != "active":
+        raise ConflictError("Restaurant is no longer active for payment")
     payment = await _get_or_create_payment(
         session,
         user_id=current_user.id,
