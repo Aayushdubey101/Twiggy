@@ -32,6 +32,12 @@ class ProfileService:
             user.longitude = payload.longitude
         if payload.budget_paise is not None:
             user.budget_paise = payload.budget_paise
+        if payload.favourite_dishes is not None:
+            user.favourite_dishes = [d.strip() for d in payload.favourite_dishes if d.strip()][:15]
+        if payload.usual_restaurants is not None:
+            user.usual_restaurants = [r.strip() for r in payload.usual_restaurants if r.strip()][:10]
+        if payload.preferred_spice_level is not None:
+            user.preferred_spice_level = payload.preferred_spice_level
 
         await self._session.commit()
         await self._session.refresh(user)

@@ -22,6 +22,9 @@ class ProfileResponse(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
     budget_paise: int = Field(ge=0)
+    favourite_dishes: list[str] = Field(default_factory=list)
+    usual_restaurants: list[str] = Field(default_factory=list)
+    preferred_spice_level: int | None = None
     is_eval_user: bool = False
 
 
@@ -36,3 +39,6 @@ class ProfileUpdateRequest(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     budget_paise: int | None = Field(default=None, ge=0)
+    favourite_dishes: list[str] | None = None
+    usual_restaurants: list[str] | None = None
+    preferred_spice_level: int | None = Field(default=None, ge=0, le=5)
