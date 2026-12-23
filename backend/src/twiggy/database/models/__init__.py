@@ -2,6 +2,7 @@
 
 from twiggy.database.models.cart import Cart
 from twiggy.database.models.cart_item import CartItem
+from twiggy.database.models.genie_message import GenieMessage
 from twiggy.database.models.menu_item import MenuItem
 from twiggy.database.models.order import Order
 from twiggy.database.models.order_confirmation import OrderConfirmation
@@ -16,6 +17,7 @@ from twiggy.database.models.user import User
 __all__ = [
     "Cart",
     "CartItem",
+    "GenieMessage",
     "MenuItem",
     "Order",
     "OrderConfirmation",
