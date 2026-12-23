@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 from uuid import UUID
 
@@ -68,3 +69,22 @@ async def record_tool_audit_log(
         await session.flush()
     except Exception:
         logger.debug("Audit log write skipped for %s", tool_name, exc_info=True)
+
+
+def emit_trace_span(
+    span_name: str,
+    *,
+    latency_ms: int,
+    status: str = "ok",
+    attributes: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Emit a structured OpenTelemetry-compatible span log correlated by request_id."""
+    span = {
+        "span_name": span_name,
+        "trace_id": request_id_var.get() or f"local-{int(time.time() * 1000)}",
+        "status": status,
+        "latency_ms": max(0, latency_ms),
+        "attributes": sanitize_tool_args(attributes),
+    }
+    logger.info("trace_span=%s", span)
+    return span
