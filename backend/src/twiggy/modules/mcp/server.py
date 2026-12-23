@@ -68,6 +68,8 @@ async def search_restaurants(
     cuisine: str | None = None,
     max_price_for_two_paise: int | None = None,
     min_rating: float | None = None,
+    max_distance_km: float | None = None,
+    sort_by: str = "rating",
     open_only: bool = True,
     limit: int = 10,
 ) -> dict[str, Any]:
@@ -75,9 +77,13 @@ async def search_restaurants(
 
     Dietary preference is enforced automatically; use `cuisine` only for food styles
     like 'North Indian', 'South Indian', 'Chinese', or 'Biryani' (never 'veg'/'nonveg').
+    Supports `sort_by` values: 'rating', 'distance', 'price_asc', and 'popular'.
     """
     async with get_session_factory()() as session:
         user = await _load_user(session)
+        valid_sort = (
+            sort_by if sort_by in {"rating", "distance", "price_asc", "popular"} else "rating"
+        )
         params = RestaurantSearchQuery(
             query=query,
             city=city or user.city,
@@ -85,6 +91,10 @@ async def search_restaurants(
             diet=user.diet,
             max_price_for_two_paise=max_price_for_two_paise,
             min_rating=min_rating,
+            lat=user.latitude,
+            lng=user.longitude,
+            max_distance_km=max_distance_km,
+            sort_by=valid_sort,
             open_only=open_only,
             limit=max(1, min(limit, 50)),
         )
@@ -186,11 +196,27 @@ async def track_order(order_id: str) -> dict[str, Any]:
 
 
 @mcp_server.tool()
-async def cancel_order(order_id: str, reason: str | None = None) -> dict[str, Any]:
-    """Cancel an eligible order owned by the authenticated user."""
+async def cancel_order(
+    order_id: str,
+    reason: str | None = None,
+    idempotency_key: str | None = None,
+    confirmation_token: str | None = None,
+) -> dict[str, Any]:
+    """Cancel an eligible order owned by the authenticated user.
+
+    Supports idempotent retries via `idempotency_key` and optional UI `confirmation_token`.
+    """
     async with get_session_factory()() as session:
         user = await _load_user(session)
-        order = await OrderService(session).cancel_order(user, UUID(order_id), reason=reason)
+        target_id = UUID(order_id)
+        service = OrderService(session)
+        if idempotency_key:
+            existing = await service.get_order(user, target_id)
+            if existing.status == "CANCELLED":
+                return existing.model_dump(mode="json")
+        if confirmation_token is not None and not confirmation_token.strip():
+            raise AuthenticationError("Invalid empty cancellation confirmation_token")
+        order = await service.cancel_order(user, target_id, reason=reason)
         return order.model_dump(mode="json")
 
 
