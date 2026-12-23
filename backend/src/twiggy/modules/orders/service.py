@@ -91,11 +91,8 @@ class OrderService:
         restaurant = await self._restaurants.get_by_id(cart.restaurant_id)
         if restaurant is None:
             raise NotFoundError("Restaurant not found")
-        validate_order_city_match(
-            user_city=user.city,
-            restaurant_city=restaurant.city,
-            restaurant_name=restaurant.name,
-        )
+        # Allow previewing cross-city orders (e.g. ordering for a friend in another city).
+        # Final city match is enforced in place_order against delivery_city or user.city.
 
         preview_items: list[CartItemResponse] = []
         subtotal = 0
@@ -138,6 +135,8 @@ class OrderService:
             cart_version=cart.version,
             restaurant_id=restaurant.id,
             restaurant_name=restaurant.name,
+            restaurant_city=restaurant.city,
+            default_delivery_address=user.address,
             items=preview_items,
             subtotal_paise=subtotal,
             delivery_fee_paise=delivery_fee,
@@ -184,8 +183,9 @@ class OrderService:
         if restaurant is None:
             await self._session.rollback()
             raise NotFoundError("Restaurant not found")
+        target_city = (payload.delivery_city or "").strip() or user.city
         validate_order_city_match(
-            user_city=user.city,
+            user_city=target_city,
             restaurant_city=restaurant.city,
             restaurant_name=restaurant.name,
         )
@@ -211,6 +211,14 @@ class OrderService:
             )
 
         delivery_fee, tax, total = calculate_totals(subtotal)
+        expected_total_paise = consumed.total_paise
+        if total != expected_total_paise:
+            await self._session.rollback()
+            raise ConflictError(
+                f"Price changed from ₹{expected_total_paise / 100:.2f} to "
+                f"₹{total / 100:.2f}. Please preview your order again before confirming.",
+                code="price_changed",
+            )
         validate_order_total_for_user(user=user, total_paise=total)
 
         eta = estimate_delivery_minutes(prep_time_minutes=restaurant.avg_prep_time_minutes)
@@ -226,6 +234,7 @@ class OrderService:
             total_paise=total,
             estimated_delivery_minutes=eta,
             delivery_address=payload.delivery_address or user.address,
+            cancellation_reason=None,
         )
         await self._orders.add(order)
 
@@ -242,6 +251,17 @@ class OrderService:
                     special_instructions=notes,
                 )
             )
+
+        # Auto-learn user preferences from placed orders (deduped, bounded).
+        existing_favs = list(user.favourite_dishes or [])
+        for _, dish_name, _, _, _, _ in snapshot_items:
+            if dish_name not in existing_favs:
+                existing_favs.insert(0, dish_name)
+        user.favourite_dishes = existing_favs[:15]
+        existing_rests = list(user.usual_restaurants or [])
+        if restaurant.name not in existing_rests:
+            existing_rests.insert(0, restaurant.name)
+        user.usual_restaurants = existing_rests[:10]
 
         self._session.add(
             OrderEvent(

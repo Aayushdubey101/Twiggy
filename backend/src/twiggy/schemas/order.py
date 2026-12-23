@@ -16,6 +16,8 @@ class OrderPreviewResponse(BaseModel):
     cart_version: int = Field(ge=1)
     restaurant_id: UUID
     restaurant_name: str
+    restaurant_city: str | None = None
+    default_delivery_address: str | None = None
     items: list[CartItemResponse]
     subtotal_paise: int = Field(ge=0)
     delivery_fee_paise: int = Field(ge=0)
@@ -32,6 +34,7 @@ class PlaceOrderRequest(BaseModel):
     confirmation_id: str = Field(min_length=8, max_length=128)
     idempotency_key: str | None = Field(default=None, max_length=128)
     delivery_address: str | None = Field(default=None, max_length=500)
+    delivery_city: str | None = Field(default=None, max_length=120)
     high_value_approved: bool = False
 
 
