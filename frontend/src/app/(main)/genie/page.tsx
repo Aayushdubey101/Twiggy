@@ -51,16 +51,12 @@ export default function GeniePage() {
 
   const [input, setInput] = useState("");
   const [recording, setRecording] = useState(false);
-  const [showDebugTrace, setShowDebugTrace] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     clearUnread();
-    if (typeof window !== "undefined") {
-      setShowDebugTrace(new URLSearchParams(window.location.search).get("debug") === "1");
-    }
   }, [clearUnread]);
 
   useEffect(() => {
@@ -231,16 +227,21 @@ export default function GeniePage() {
                 >
                   🔊 Listen
                 </button>
-                {showDebugTrace && msg.toolTrace && msg.toolTrace.length > 0 && (
-                  <details className="rounded-lg border px-2 py-0.5" style={{ borderColor: "var(--border)" }}>
+                {msg.toolTrace && msg.toolTrace.length > 0 && (
+                  <details className="rounded-lg border px-2.5 py-0.5 transition hover:border-[var(--brand)]" style={{ borderColor: "var(--border)" }}>
                     <summary className="cursor-pointer select-none font-medium">
-                      Steps taken ({msg.toolTrace.length})
+                      Tool calls ({msg.toolTrace.length})
                     </summary>
-                    <ul className="mt-1 space-y-0.5 font-mono text-[10px]">
+                    <ul className="mt-1.5 space-y-1 border-t pt-1 font-mono text-[10px]" style={{ borderColor: "var(--border)" }}>
                       {msg.toolTrace.map((t, idx) => (
-                        <li key={idx}>
-                          {t.status === "ok" || t.status === "success" ? "✓" : "·"} {t.tool_name}
-                          {t.summary ? ` — ${t.summary}` : ""}
+                        <li key={idx} className="flex flex-wrap items-center gap-1">
+                          <span>{t.status === "ok" || t.status === "success" ? "✓" : "⚠"}</span>
+                          <span className="font-semibold">{t.tool_name}</span>
+                          {t.summary ? (
+                            <span className="font-sans" style={{ color: "var(--text-muted)" }}>
+                              : {t.summary}
+                            </span>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
