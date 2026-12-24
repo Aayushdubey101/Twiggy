@@ -57,12 +57,12 @@ def test_resolve_model_name_returns_provider_prefixed_identifier() -> None:
 
 
 def test_is_llm_configured_checks_provider_requirements() -> None:
-    assert is_llm_configured(Settings(llm_provider="ollama", llm_model="gemma3:4b"))
-    assert not is_llm_configured(Settings(llm_provider="gemini", gemini_api_key=""))
-    assert is_llm_configured(Settings(llm_provider="gemini", gemini_api_key="test-key"))
-    assert not is_llm_configured(Settings(llm_provider="groq", groq_api_key=""))
-    assert is_llm_configured(Settings(llm_provider="groq", groq_api_key="test-key"))
-    assert not is_llm_configured(Settings(llm_provider="unknown"))
+    assert is_llm_configured(Settings(llm_provider="ollama", llm_model="gemma3:4b", llm_router_chain=""))
+    assert not is_llm_configured(Settings(llm_provider="gemini", gemini_api_key="", llm_router_chain=""))
+    assert is_llm_configured(Settings(llm_provider="gemini", gemini_api_key="test-key", llm_router_chain=""))
+    assert not is_llm_configured(Settings(llm_provider="groq", groq_api_key="", llm_router_chain=""))
+    assert is_llm_configured(Settings(llm_provider="groq", groq_api_key="test-key", llm_router_chain=""))
+    assert not is_llm_configured(Settings(llm_provider="unknown", llm_router_chain=""))
 
 
 def test_build_model_supports_ollama_gemini_and_groq() -> None:
