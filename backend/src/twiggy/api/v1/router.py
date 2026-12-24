@@ -13,6 +13,7 @@ from twiggy.api.v1.payments import router as payments_router
 from twiggy.api.v1.profile import router as profile_router
 from twiggy.api.v1.restaurants import router as restaurants_router
 from twiggy.api.v1.suggestions import router as suggestions_router
+from twiggy.api.v1.support import router as support_router
 from twiggy.api.v1.voice import router as voice_router
 
 api_v1_router = APIRouter()
@@ -27,4 +28,5 @@ api_v1_router.include_router(payments_router)
 api_v1_router.include_router(genie_router)
 api_v1_router.include_router(voice_router)
 api_v1_router.include_router(suggestions_router)
+api_v1_router.include_router(support_router)
 api_v1_router.include_router(group_orders_router)
