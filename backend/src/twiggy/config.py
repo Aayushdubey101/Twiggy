@@ -88,6 +88,7 @@ class Settings(BaseSettings):
     sarvam_tts_sample_rate: int = 24000
 
     mcp_path: str = "/mcp"
+    mcp_allowed_hosts: str = ""
     confirmation_ttl_seconds: int = 600
     high_value_approval_threshold_paise: int = 200000
     order_lifecycle_mode: str = "simulator"

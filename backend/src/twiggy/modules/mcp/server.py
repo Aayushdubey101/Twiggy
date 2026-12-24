@@ -375,8 +375,32 @@ async def get_payment_status(order_id: str) -> dict[str, Any]:
 
 def create_mcp_asgi_app() -> Any:
     """Create the Bearer-authenticated Streamable HTTP ASGI app for mounting at /mcp."""
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    from twiggy.config import get_settings
+
+    settings = get_settings()
+    extra_hosts = [
+        h.strip() for h in settings.mcp_allowed_hosts.split(",") if h.strip()
+    ]
+    transport_security: TransportSecuritySettings | None = None
+    if extra_hosts:
+        allowed_hosts = ["127.0.0.1:*", "localhost:*", *extra_hosts]
+        allowed_origins = [
+            "http://127.0.0.1:*",
+            "http://localhost:*",
+            *[f"https://{h}" for h in extra_hosts],
+            *[f"http://{h}" for h in extra_hosts],
+        ]
+        transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=allowed_hosts,
+            allowed_origins=allowed_origins,
+        )
+
     raw_app = mcp_server.streamable_http_app(
         streamable_http_path="/",
         stateless_http=True,
+        transport_security=transport_security,
     )
     return MCPBearerAuthMiddleware(raw_app)

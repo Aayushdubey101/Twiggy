@@ -16,8 +16,9 @@ def get_redis_client() -> aioredis.Redis:
             settings.redis_url,
             encoding="utf-8",
             decode_responses=True,
-            socket_connect_timeout=1.5,
-            socket_timeout=1.5,
+            socket_connect_timeout=2.5,
+            socket_timeout=2.5,
+            retry_on_timeout=True,
         )
     return _redis_client
 
