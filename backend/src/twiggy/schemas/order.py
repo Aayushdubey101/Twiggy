@@ -8,6 +8,20 @@ from pydantic import BaseModel, Field
 from twiggy.schemas.cart import CartItemResponse
 
 
+class OrderPreviewGroup(BaseModel):
+    """Per-restaurant bill preview inside a multi-restaurant checkout."""
+
+    restaurant_id: UUID
+    restaurant_name: str
+    restaurant_city: str | None = None
+    items: list[CartItemResponse]
+    subtotal_paise: int = Field(ge=0)
+    delivery_fee_paise: int = Field(ge=0)
+    tax_paise: int = Field(ge=0)
+    total_paise: int = Field(ge=0)
+    estimated_delivery_minutes: int = Field(ge=0)
+
+
 class OrderPreviewResponse(BaseModel):
     """Preview payload containing calculated totals and single-use confirmation ID."""
 
@@ -19,6 +33,7 @@ class OrderPreviewResponse(BaseModel):
     restaurant_city: str | None = None
     default_delivery_address: str | None = None
     items: list[CartItemResponse]
+    groups: list[OrderPreviewGroup] = Field(default_factory=list)
     subtotal_paise: int = Field(ge=0)
     delivery_fee_paise: int = Field(ge=0)
     tax_paise: int = Field(ge=0)
@@ -73,6 +88,8 @@ class OrderResponse(BaseModel):
     user_id: UUID
     restaurant_id: UUID
     restaurant_name: str | None = None
+    checkout_group_id: UUID | None = None
+    sibling_order_ids: list[UUID] = Field(default_factory=list)
     status: str
     subtotal_paise: int
     delivery_fee_paise: int
