@@ -16,6 +16,7 @@ class GenieDeps:
 
     user: User
     session: AsyncSession
+    current_user_message: str = ""
     session_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     tool_trace: list[ToolCallTraceItem] = field(default_factory=list)
     tool_outputs: list[Any] = field(default_factory=list)

@@ -69,6 +69,11 @@ class OutputCheckResult:
 def _collect_allowed_prices_inr(payload: Any, out: set[int]) -> None:
     """Recursively gather valid INR values from paise/rupee fields in tool outputs."""
     if isinstance(payload, dict):
+        d_fee = payload.get("delivery_fee_paise")
+        tax = payload.get("tax_paise")
+        if isinstance(d_fee, (int, float)) and isinstance(tax, (int, float)):
+            out.add(round((d_fee + tax) / 100))
+            out.add(int((d_fee + tax) // 100))
         for key, value in payload.items():
             key_l = str(key).lower()
             if key_l.endswith("_paise") and isinstance(value, (int, float)):
@@ -137,6 +142,8 @@ def verify_reply_prices(
             return match.group(0) if _is_price_allowed(val, allowed_inr) else "(price unverified)"
 
         safe = _PRICE_RE.sub(_redact, reply)
+        safe = re.sub(r"\(\s*\(price unverified\)\s*([–—-])\s*\(price unverified\)\s*\)", r"(price unverified\1price unverified)", safe)
+        safe = re.sub(r"\(\s*\(price unverified\)\s*\)", "(price unverified)", safe)
 
     return OutputCheckResult(
         is_grounded=False,
@@ -228,6 +235,11 @@ _RATING_RE = re.compile(r"\b([0-5](?:\.\d{1,2})?)\s*(?:★|stars?|/5)\b", re.IGN
 
 def _collect_allowed_ratings(payload: Any, out: set[float]) -> None:
     if isinstance(payload, dict):
+        d_fee = payload.get("delivery_fee_paise")
+        tax = payload.get("tax_paise")
+        if isinstance(d_fee, (int, float)) and isinstance(tax, (int, float)):
+            out.add(round((d_fee + tax) / 100))
+            out.add(int((d_fee + tax) // 100))
         for key, value in payload.items():
             if str(key).lower() in {"rating", "restaurant_rating"} and isinstance(
                 value, (int, float)
@@ -263,4 +275,5 @@ def verify_reply_ratings(
         return "(rating unverified)"
 
     cleaned = _RATING_RE.sub(_check, reply)
+    cleaned = re.sub(r"\(\s*\(rating unverified\)\s*\)", "(rating unverified)", cleaned)
     return cleaned, sorted(set(unverified))
