@@ -30,6 +30,12 @@ class CartItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         ForeignKey("menu_items.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    restaurant_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     spice_preference: Mapped[str | None] = mapped_column(String(20), nullable=True)

@@ -39,6 +39,11 @@ class Order(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         index=True,
     )
+    checkout_group_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+    )
     confirmation_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
     status: Mapped[str] = mapped_column(

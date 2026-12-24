@@ -11,6 +11,7 @@ from twiggy.database.models.order_item import OrderItem
 from twiggy.database.models.outbox_event import OutboxEvent
 from twiggy.database.models.payment import Payment
 from twiggy.database.models.restaurant import Restaurant
+from twiggy.database.models.support_ticket import SupportTicket
 from twiggy.database.models.tool_call_audit_log import ToolCallAuditLog
 from twiggy.database.models.user import User
 
@@ -26,6 +27,7 @@ __all__ = [
     "OutboxEvent",
     "Payment",
     "Restaurant",
+    "SupportTicket",
     "ToolCallAuditLog",
     "User",
 ]
