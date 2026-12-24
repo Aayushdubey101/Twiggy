@@ -20,11 +20,17 @@ def validate_item_for_user(
     user: User,
     restaurant: Restaurant,
     item: MenuItem,
+    override_diet: bool = False,
 ) -> None:
-    """Validate restaurant open, dish availability, diet, and allergen rules."""
+    """Validate restaurant open, dish availability, diet, and allergen rules.
+
+    `override_diet=True` is allowed ONLY after explicit user confirmation
+    (for example, ordering a non-veg dish for a friend on a veg profile).
+    """
     ensure_restaurant_accepting_orders(restaurant)
     ensure_menu_item_available(item)
-    validate_diet(item, user.diet)
+    if not override_diet:
+        validate_diet(item, user.diet)
     validate_allergens(item, list(user.allergens or []))
 
 
