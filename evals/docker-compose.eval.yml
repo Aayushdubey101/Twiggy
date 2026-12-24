@@ -1,0 +1,54 @@
+name: twiggy-evals
+
+# Lightweight eval compose overlay.
+# Langfuse stack is gated behind `--profile langfuse` to save RAM on local laptops.
+
+services:
+  twiggy-evals:
+    build:
+      context: ..
+      dockerfile: evals/Dockerfile
+    container_name: twiggy-evals
+    profiles: ["eval"]
+    env_file:
+      - ../.env
+    environment:
+      - LANGFUSE_HOST=${LANGFUSE_HOST:-http://langfuse-web:3000}
+    volumes:
+      - ../evals:/workspace/evals
+      - ../evaluation:/workspace/evaluation
+
+  langfuse-postgres:
+    image: postgres:16-alpine
+    container_name: twiggy-langfuse-postgres
+    profiles: ["langfuse"]
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:-langfuse_dev_password}
+    volumes:
+      - langfuse_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  langfuse-web:
+    image: langfuse/langfuse:2
+    container_name: twiggy-langfuse-web
+    profiles: ["langfuse"]
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+    ports:
+      - "${LANGFUSE_PORT:-3001}:3000"
+    environment:
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-langfuse_dev_password}@langfuse-postgres:5432/langfuse
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-change-me-langfuse-secret}
+      SALT: ${LANGFUSE_SALT:-change-me-langfuse-salt}
+      NEXTAUTH_URL: http://localhost:${LANGFUSE_PORT:-3001}
+      TELEMETRY_ENABLED: "false"
+
+volumes:
+  langfuse_pg_data:
