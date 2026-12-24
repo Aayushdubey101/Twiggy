@@ -88,8 +88,29 @@ powershell -ExecutionPolicy Bypass -File .\scripts\search\setup_hybrid_search.ps
 ## MCP Server & Evaluation Contract
 
 - **Streamable HTTP endpoint:** `POST /mcp/` (Bearer JWT required, `stateless_http=True`)
-- **Exposed tools (exact 8):** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
-- **Evaluation token endpoint:** `POST /api/eval/token` (`diet`, `allergens`, `city`, `budget` -> `{"token": "..."}`)
+- **Required 8 tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
+- **Extended tools (+8):** `get_user_address`, `search_dishes`, `get_offers`, `get_recommendations`, `update_cart`, `clear_cart`, `get_order_history`, `get_payment_status`
+- **Evaluation token endpoint:** `POST /api/eval/token`
+
+### How to get a test Bearer token
+
+```bash
+curl -X POST http://localhost:8000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Prayagraj","budget":500}'
+```
+
+Response:
+
+```json
+{"token": "<jwt-bearer-token>"}
+```
+
+Pass it as `Authorization: Bearer <jwt-bearer-token>` when connecting MCP Inspector, Claude Desktop, or Cursor to `http://localhost:8000/mcp/` (or your deployed HTTPS `/mcp/` URL).
+
+### Optional Voice (Sarvam AI)
+
+Add `SARVAM_API_KEY` to `backend/.env` to enable Sarvam AI speech-to-text (`saarika:v2.5`) and text-to-speech (`bulbul:v2`) on `/api/v1/voice/transcribe` and `/api/v1/voice/speak`. Without the key, Genie automatically falls back to browser Web Speech APIs.
 
 ## Verification & Quality Checks
 
@@ -103,8 +124,11 @@ uv run ruff check src tests ..\worker\src
 uv run mypy src
 uv run pytest tests/unit
 
-# 30-scenario evaluation suite
+# 30-scenario baseline evaluation suite
 uv run python ..\evaluation\runners\run_evaluation.py
+
+# 300-scenario LLM + mutation evaluation suite
+uv run python ..\evals\runners\run_eval_300.py
 ```
 
 ## Health Endpoints
@@ -118,10 +142,13 @@ uv run python ..\evaluation\runners\run_evaluation.py
 
 - Master Plan: `plan.md`
 - Completion Tracker: `completion.md`
+- Architecture: `ARCHITECTURE.md`
 - Deployment Guide: `DEPLOYMENT.md`
 - Coding Standards & Governance: `.agent/`
 
-## Evaluation Results (30 Scenarios)
+## Evaluation Results
+
+### 1. Deterministic Catalog & Guardrails (30 Scenarios)
 
 Measured directly against PostgreSQL (`1,320` restaurants, `33,000` dishes), Typesense 27.1 (`1,320` hybrid docs), FastAPI, and `/mcp/`:
 
@@ -136,3 +163,17 @@ Measured directly against PostgreSQL (`1,320` restaurants, `33,000` dishes), Typ
 | Estimated LLM cost | $0.0 | $0.0 |
 
 Raw report: `evaluation/reports/latest_report.json`.
+
+### 2. End-to-End LLM Agent Suite (300 Scenarios, Local Ollama)
+
+Measured with `ollama:qwen2.5:7b` (`EVAL_300_REPORT.md`):
+
+| Metric | 108 Baseline | 300-Scenario Run |
+|---|---:|---:|
+| Overall pass rate | 72.22% | **78.0% (234/300)** |
+| LLM-only pass rate | 72.22% | 74.62% (194/260) |
+| Mutation / System Failure guards | N/A | **100.0% (40/40)** |
+| Avg LLM latency (local 7B) | — | 24.11 s |
+| Cloud Gemini cost | Pending API key | Re-run with `LLM_PROVIDER=gemini` |
+
+Raw report: `evals/reports/eval_300_report.json`.
