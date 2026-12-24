@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, getStoredToken } from "@/lib/api-client";
 import {
   buildOsmEmbedUrl,
   geocodeOptionalAddress,
@@ -19,9 +19,23 @@ interface ProfileData {
   city: string;
   address: string | null;
   budget_paise: number;
+  favourite_dishes?: string[];
+  usual_restaurants?: string[];
+  preferred_spice_level?: number | null;
 }
 
-const COMMON_ALLERGENS = ["peanut", "dairy", "gluten", "soy", "egg", "tree nut"];
+const COMMON_ALLERGENS = [
+  { key: "peanut", label: "Peanut" },
+  { key: "dairy", label: "Dairy" },
+  { key: "gluten", label: "Gluten" },
+  { key: "soy", label: "Soy" },
+  { key: "egg", label: "Egg" },
+  { key: "tree_nut", label: "Tree Nut" },
+];
+
+function normalizeAllergenToken(raw: string): string {
+  return raw.trim().toLowerCase().replaceAll(" ", "_");
+}
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<ProfileData | null>(null);
@@ -34,6 +48,11 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!getStoredToken()) {
+      setError("Please sign in to manage your profile.");
+      setLoading(false);
+      return;
+    }
     void (async () => {
       try {
         const data = await apiRequest<ProfileData>("/api/v1/profile");
@@ -53,16 +72,17 @@ export default function ProfilePage() {
     () =>
       allergensInput
         .split(",")
-        .map((p) => p.trim().toLowerCase())
+        .map((p) => normalizeAllergenToken(p))
         .filter(Boolean),
     [allergensInput],
   );
 
   function toggleAllergen(tag: string) {
-    const exists = parsedAllergens.includes(tag);
+    const normalized = normalizeAllergenToken(tag);
+    const exists = parsedAllergens.includes(normalized);
     const next = exists
-      ? parsedAllergens.filter((a) => a !== tag)
-      : [...parsedAllergens, tag];
+      ? parsedAllergens.filter((a) => a !== normalized)
+      : [...parsedAllergens, normalized];
     setAllergensInput(next.join(", "));
   }
 
@@ -82,19 +102,30 @@ export default function ProfilePage() {
     if (!profile) return;
     setError("");
     setMessage("");
+    const trimmedName = profile.full_name.trim();
+    if (!trimmedName) {
+      setError("Full name is required.");
+      return;
+    }
+    const numericBudget = Number(budgetRupees || "0");
+    if (!Number.isFinite(numericBudget) || numericBudget < 0) {
+      setError("Default budget must be a non-negative amount (₹0 or more).");
+      return;
+    }
     try {
       const updated = await apiRequest<ProfileData>("/api/v1/profile", {
         method: "PATCH",
         body: JSON.stringify({
-          full_name: profile.full_name,
+          full_name: trimmedName,
           diet: profile.diet,
           city: profile.city,
           address: profile.address?.trim() || "",
           allergens: parsedAllergens,
-          budget_paise: Math.max(0, Math.round(Number(budgetRupees || "0") * 100)),
+          budget_paise: Math.round(numericBudget * 100),
         }),
       });
       setProfile(updated);
+      setAllergensInput(updated.allergens.join(", "));
       setSelectedCity(updated.city);
       setMapPoint(getCityGeoPoint(updated.city));
       setMessage("Profile & dietary preferences saved.");
@@ -141,14 +172,14 @@ export default function ProfilePage() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Profile &amp; Preferences</h1>
           <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-            Your diet, allergen, budget, and city settings power Twiggy Genie &amp; MCP guardrails.
+            Your diet, allergen, budget, and city settings personalize search, checkout, and Twiggy Genie safety checks.
           </p>
         </div>
         <div
           className="rounded-xl border px-4 py-2 text-xs font-semibold"
           style={{ backgroundColor: "var(--brand-soft)", borderColor: "var(--brand)", color: "var(--brand)" }}
         >
-          {profile.diet.toUpperCase()} · ₹{budgetRupees || 0} budget · {profile.city}
+          {profile.diet.toUpperCase()} · ₹{Math.max(0, Number(budgetRupees) || 0)} budget · {profile.city}
         </div>
       </div>
 
@@ -191,6 +222,7 @@ export default function ProfilePage() {
               <input
                 id="profile-name"
                 type="text"
+                required
                 value={profile.full_name}
                 onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
                 className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
@@ -262,21 +294,21 @@ export default function ProfilePage() {
               Allergen Restrictions
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {COMMON_ALLERGENS.map((tag) => {
-                const active = parsedAllergens.includes(tag);
+              {COMMON_ALLERGENS.map((item) => {
+                const active = parsedAllergens.includes(item.key);
                 return (
                   <button
-                    key={tag}
+                    key={item.key}
                     type="button"
-                    onClick={() => toggleAllergen(tag)}
-                    className="rounded-full border px-3 py-1 text-xs font-semibold capitalize transition"
+                    onClick={() => toggleAllergen(item.key)}
+                    className="rounded-full border px-3 py-1 text-xs font-semibold transition"
                     style={{
                       backgroundColor: active ? "var(--danger-soft)" : "var(--surface-muted)",
                       borderColor: active ? "var(--danger)" : "var(--border)",
                       color: active ? "var(--danger)" : "var(--text)",
                     }}
                   >
-                    {active ? `✕ ${tag}` : `+ ${tag}`}
+                    {active ? `✕ ${item.label}` : `+ ${item.label}`}
                   </button>
                 );
               })}
@@ -356,6 +388,15 @@ export default function ProfilePage() {
                 loading="lazy"
               />
             </div>
+            <a
+              href={`https://www.openstreetmap.org/?mlat=${mapPoint.lat}&mlon=${mapPoint.lng}#map=14/${mapPoint.lat}/${mapPoint.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block text-[11px] font-semibold underline"
+              style={{ color: "var(--brand)" }}
+            >
+              Open map pin in OpenStreetMap ↗
+            </a>
           </div>
 
           {hasStreetAddress && (
@@ -371,6 +412,99 @@ export default function ProfilePage() {
           )}
         </section>
       </div>
+
+      {/* Learned Preferences Memory */}
+      <section
+        className="space-y-3 rounded-2xl border p-6 shadow-sm"
+        style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold">Learned Preferences (Genie Memory)</h2>
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+              Automatically learned from your orders so Twiggy Genie personalizes suggestions.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!window.confirm("Clear all learned dishes and usual restaurants from Genie memory?")) {
+                return;
+              }
+              void (async () => {
+                setError("");
+                setMessage("");
+                try {
+                  const updated = await apiRequest<ProfileData>("/api/v1/profile", {
+                    method: "PATCH",
+                    body: JSON.stringify({ favourite_dishes: [], usual_restaurants: [] }),
+                  });
+                  setProfile(updated);
+                  setMessage("Learned preferences cleared.");
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not clear preferences.");
+                }
+              })();
+            }}
+            className="rounded-lg border px-3 py-1.5 text-xs font-semibold hover:opacity-80"
+            style={{ borderColor: "var(--border)", color: "var(--danger)" }}
+          >
+            Clear Learned Memory
+          </button>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div
+            className="rounded-xl border p-3.5 text-xs"
+            style={{ backgroundColor: "var(--surface-muted)", borderColor: "var(--border)" }}
+          >
+            <div className="mb-2 font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+              Favourite Dishes
+            </div>
+            {(profile.favourite_dishes ?? []).length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {(profile.favourite_dishes ?? []).map((dish) => (
+                  <Link
+                    key={dish}
+                    href={`/search?q=${encodeURIComponent(dish)}&tab=dishes`}
+                    className="rounded-full px-2.5 py-1 font-medium transition hover:opacity-80"
+                    style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
+                  >
+                    {dish}
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <span style={{ color: "var(--text-muted)" }}>No dishes learned yet.</span>
+            )}
+          </div>
+
+          <div
+            className="rounded-xl border p-3.5 text-xs"
+            style={{ backgroundColor: "var(--surface-muted)", borderColor: "var(--border)" }}
+          >
+            <div className="mb-2 font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+              Usual Restaurants
+            </div>
+            {(profile.usual_restaurants ?? []).length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {(profile.usual_restaurants ?? []).map((rest) => (
+                  <Link
+                    key={rest}
+                    href={`/search?q=${encodeURIComponent(rest)}&tab=restaurants`}
+                    className="rounded-full px-2.5 py-1 font-medium transition hover:opacity-80"
+                    style={{ backgroundColor: "var(--amber-soft)", color: "#78350f" }}
+                  >
+                    {rest}
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <span style={{ color: "var(--text-muted)" }}>No restaurants learned yet.</span>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
