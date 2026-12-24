@@ -53,6 +53,11 @@ data/processed/*.tmp
 *.md
 !README.md
 !**/README.md
+!ARCHITECTURE.md
+!API_REFERENCE.md
+!MCP_REFERENCE.md
+!SECURITY.md
+!EVALUATION.md
 
 # Large local folders (pending manual review before commit)
 screenshots/
@@ -72,14 +77,9 @@ scripts/verification/verify_live_api.py
 .github/workflows/docker-build.yml
 .github/workflows/frontend-ci.yml
 .github/workflows/tests.yml
-API_REFERENCE.md
-ARCHITECTURE.md
 CHANGELOG.md
 CONTRIBUTING.md
-EVALUATION.md
 IMPLEMENTATION_GUIDE.md
-MCP_REFERENCE.md
-SECURITY.md
 backend/src/twiggy/api/__init__.py
 backend/src/twiggy/core/constants.py
 backend/src/twiggy/core/security.py
