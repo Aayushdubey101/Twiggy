@@ -2,8 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiRequest, clearStoredToken, getStoredToken } from "@/lib/api-client";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  apiRequest,
+  clearStoredToken,
+  getStoredToken,
+  getTokenUserId,
+} from "@/lib/api-client";
+import { clearGenieSession } from "@/lib/genie-session";
 import {
   SUPPORTED_CITIES,
   getSelectedCity,
@@ -21,6 +27,7 @@ export function AppHeader() {
   const [cityQuery, setCityQuery] = useState("");
   const [loggedIn, setLoggedIn] = useState(false);
   const [cartCount, setCartCount] = useState(0);
+  const [headerQuery, setHeaderQuery] = useState("");
 
   const syncHeaderState = useCallback(async () => {
     const token = getStoredToken();
@@ -68,24 +75,42 @@ export function AppHeader() {
     return SUPPORTED_CITIES.filter((c) => c.toLowerCase().includes(q));
   }, [cityQuery]);
 
-  function chooseCity(nextCity: string) {
+  async function chooseCity(nextCity: string) {
     setCity(nextCity);
-    setSelectedCity(nextCity);
     setDrawerOpen(false);
     setCityQuery("");
     if (getStoredToken()) {
-      void apiRequest("/api/v1/profile", {
-        method: "PATCH",
-        body: JSON.stringify({ city: nextCity }),
-      }).catch(() => {});
+      try {
+        await apiRequest("/api/v1/profile", {
+          method: "PATCH",
+          body: JSON.stringify({ city: nextCity }),
+        });
+      } catch {
+        // Still switch local browsing city even if profile sync fails offline.
+      }
     }
+    setSelectedCity(nextCity);
   }
 
   function handleSignOut() {
+    const prevUserId = getTokenUserId();
+    clearGenieSession("header-signout", prevUserId);
     clearStoredToken();
+    setLoggedIn(false);
+    setCartCount(0);
     notifyAuthUpdated();
     notifyCartUpdated();
     router.push("/login");
+  }
+
+  function handleHeaderSearch(e: FormEvent) {
+    e.preventDefault();
+    const q = headerQuery.trim();
+    if (q) {
+      router.push(`/search?q=${encodeURIComponent(q)}`);
+    } else {
+      router.push("/search");
+    }
   }
 
   return (
@@ -118,22 +143,33 @@ export function AppHeader() {
             </button>
           </div>
 
-          {/* Swiggy-style Header Search Bar -> navigates cleanly to /search */}
+          {/* Interactive Header Search Bar -> navigates cleanly to /search?q=... */}
           {pathname !== "/search" && (
-            <Link
-              href="/search"
-              className="order-last flex w-full items-center justify-between rounded-xl border px-4 py-2 text-xs transition hover:opacity-90 md:order-none md:w-auto md:max-w-md md:flex-1 md:text-sm"
+            <form
+              onSubmit={handleHeaderSearch}
+              className="order-last flex w-full items-center gap-2 rounded-xl border px-3 py-1.5 md:order-none md:w-auto md:max-w-md md:flex-1"
               style={{
                 backgroundColor: "var(--surface-muted)",
                 borderColor: "var(--border)",
-                color: "var(--text-muted)",
               }}
             >
-              <span className="truncate">Search for restaurants and food in {city}...</span>
-              <span className="ml-2 text-xs font-bold" style={{ color: "var(--brand)" }}>
+              <input
+                type="text"
+                value={headerQuery}
+                onChange={(e) => setHeaderQuery(e.target.value)}
+                placeholder={`Search restaurants & food in ${city}...`}
+                aria-label={`Search restaurants and food in ${city}`}
+                className="min-w-0 flex-1 bg-transparent text-xs outline-none md:text-sm"
+                style={{ color: "var(--text)" }}
+              />
+              <button
+                type="submit"
+                className="shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold transition hover:opacity-85"
+                style={{ color: "var(--brand)" }}
+              >
                 Search
-              </span>
-            </Link>
+              </button>
+            </form>
           )}
 
           <nav className="flex items-center gap-3 text-xs font-semibold sm:gap-5 sm:text-sm">
