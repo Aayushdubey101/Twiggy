@@ -3,25 +3,8 @@
 import Link from "next/link";
 import { FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import { GenieCardsList } from "@/components/genie/genie-cards";
-import { apiRequest, formatINR, getStoredToken } from "@/lib/api-client";
-import { streamGenieChat } from "@/lib/genie-stream";
-import { notifyCartUpdated } from "@/lib/events";
-import type { GenieCard, ToolTraceItem } from "@/types/restaurant.types";
-
-interface UserProfileLite {
-  full_name: string;
-  city: string;
-  diet?: string;
-}
-
-interface MessageItem {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  toolTrace?: ToolTraceItem[];
-  cards?: GenieCard[];
-  grounded?: boolean;
-}
+import { useGenieChat } from "@/components/genie/genie-chat-provider";
+import { API_BASE_URL, formatINR, getStoredToken } from "@/lib/api-client";
 
 const QUICK_PROMPTS = [
   "Find top pure veg restaurants here",
@@ -31,416 +14,349 @@ const QUICK_PROMPTS = [
 ];
 
 function renderFormattedText(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <span key={idx} className="rounded bg-black/5 px-1 py-0.5 font-mono text-[0.9em]">
+          {part.slice(1, -1)}
+        </span>
+      );
     }
     return <Fragment key={idx}>{part}</Fragment>;
   });
 }
 
 export default function GeniePage() {
-  const [messages, setMessages] = useState<MessageItem[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      text: "Namaste! Ask me to discover restaurants, check safe menus, manage your cart, or preview an order.",
-    },
-  ]);
+  const {
+    messages,
+    sessionOrders,
+    cartCount,
+    cartSubtotal,
+    cartQtyMap,
+    loading,
+    error,
+    setError,
+    sendMessage,
+    quickAddDish,
+    updateDishQty,
+    confirmOrder,
+    refreshPreviewCard,
+    resetChat,
+    clearUnread,
+  } = useGenieChat();
+
   const [input, setInput] = useState("");
-  const [conversationId, setConversationId] = useState<string | undefined>();
-  const [cartCount, setCartCount] = useState(0);
-  const [cartSubtotal, setCartSubtotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const orderStatusMapRef = useRef<Record<string, string>>({});
-  const ordersSeededRef = useRef(false);
+  const [recording, setRecording] = useState(false);
+  const [showDebugTrace, setShowDebugTrace] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!getStoredToken()) return;
-    let cancelled = false;
-    void apiRequest<UserProfileLite>("/api/v1/profile")
-      .then((profile) => {
-        if (cancelled) return;
-        const firstName = profile.full_name.split(" ")[0];
-        const dietText = profile.diet ? ` and ${profile.diet} preference` : "";
-        setMessages((prev) =>
-          prev.length === 1 && prev[0].id === "welcome"
-            ? [
-                {
-                  id: "welcome",
-                  role: "assistant",
-                  text: `Namaste **${firstName}**! I already have your location (**${profile.city}**)${dietText}. Ask me to discover restaurants, filter dishes, add to cart, or track your live order.`,
-                },
-              ]
-            : prev,
-        );
-      })
-      .catch(() => {
-        // Keep static greeting when profile cannot be loaded
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function pollOrders() {
-      if (!getStoredToken()) {
-        ordersSeededRef.current = false;
-        orderStatusMapRef.current = {};
-        return;
-      }
-      try {
-        const orders = await apiRequest<Array<Record<string, unknown>>>(
-          "/api/v1/orders?limit=5",
-        );
-        if (cancelled || !Array.isArray(orders)) return;
-        if (!ordersSeededRef.current) {
-          const seed: Record<string, string> = {};
-          for (const ord of orders) {
-            const id = String(ord.id ?? "");
-            if (id) seed[id] = String(ord.status ?? "");
-          }
-          orderStatusMapRef.current = seed;
-          ordersSeededRef.current = true;
-          return;
-        }
-
-        const updates: Array<Record<string, unknown>> = [];
-        for (const ord of orders) {
-          const id = String(ord.id ?? "");
-          const status = String(ord.status ?? "");
-          if (!id || !status) continue;
-          const prev = orderStatusMapRef.current[id];
-          if (prev !== status) {
-            orderStatusMapRef.current[id] = status;
-            if (prev !== undefined) {
-              updates.push(ord);
-            }
-          }
-        }
-
-        if (updates.length > 0) {
-          setMessages((prev) => [
-            ...prev,
-            ...updates.map((ord) => {
-              const prettyStatus = String(ord.status ?? "").replaceAll("_", " ");
-              const restName = String(ord.restaurant_name ?? "your restaurant");
-              return {
-                id: `live-${String(ord.id)}-${String(ord.status)}-${Date.now()}`,
-                role: "assistant" as const,
-                text: `Live order update: Your order at **${restName}** is now **${prettyStatus}**.`,
-                cards: [{ card_type: "order_status" as const, data: ord }],
-              };
-            }),
-          ]);
-        }
-      } catch {
-        // Silent fail-open during background polling
-      }
+    clearUnread();
+    if (typeof window !== "undefined") {
+      setShowDebugTrace(new URLSearchParams(window.location.search).get("debug") === "1");
     }
+  }, [clearUnread]);
 
-    void pollOrders();
-    const timer = window.setInterval(() => void pollOrders(), 5000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, []);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, loading]);
 
-  async function sendPrompt(text: string) {
-    const trimmed = text.trim();
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = input.trim();
     if (!trimmed || loading) return;
-
-    setError("");
-    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: trimmed }]);
     setInput("");
-    setLoading(true);
+    void sendMessage(trimmed);
+  }
 
-    const assistantId = `a-${Date.now()}`;
-    let messageInserted = false;
-    const ensureAssistantMessage = () => {
-      if (messageInserted) return;
-      messageInserted = true;
-      setMessages((prev) => [
-        ...prev,
-        { id: assistantId, role: "assistant", text: "", toolTrace: [], cards: [], grounded: true },
-      ]);
-    };
-
+  async function toggleVoiceRecording() {
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    setError("");
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setError("Microphone is not supported in this browser.");
+      return;
+    }
     try {
-      await streamGenieChat(trimmed, conversationId, {
-        onTool: (trace) => {
-          ensureAssistantMessage();
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId ? { ...m, toolTrace: [...(m.toolTrace ?? []), trace] } : m,
-            ),
-          );
-        },
-        onDelta: (chunk) => {
-          ensureAssistantMessage();
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId ? { ...m, text: m.text + chunk } : m,
-            ),
-          );
-        },
-        onDone: (meta) => {
-          ensureAssistantMessage();
-          setConversationId(meta.conversation_id);
-          setCartCount(meta.cart_item_count);
-          setCartSubtotal(meta.cart_subtotal_paise);
-          notifyCartUpdated();
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId
-                ? { ...m, cards: meta.cards ?? [], grounded: meta.grounded ?? true }
-                : m,
-            ),
-          );
-        },
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not reach Genie. Please sign in first.",
-      );
-    } finally {
-      setLoading(false);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const formData = new FormData();
+        formData.append("file", blob, "voice.webm");
+        const token = getStoredToken();
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/v1/voice/transcribe`, {
+            method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            body: formData,
+          });
+          if (!res.ok) {
+            const payload = (await res.json().catch(() => null)) as {
+              error?: { message?: string };
+            } | null;
+            setError(payload?.error?.message || "Voice transcription failed.");
+            return;
+          }
+          const data = (await res.json()) as { transcript?: string };
+          if (data.transcript?.trim()) {
+            void sendMessage(data.transcript.trim());
+          }
+        } catch {
+          setError("Could not reach voice transcription service.");
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setError("Microphone permission denied.");
     }
   }
 
-  async function quickAddFromCard(menuItemId: string, dishName: string) {
-    setError("");
+  async function speakText(text: string) {
+    const clean = text.replace(/\*\*/g, "").slice(0, 450);
+    const token = getStoredToken();
     try {
-      const cart = await apiRequest<{ item_count: number; subtotal_paise: number }>(
-        "/api/v1/cart/items",
-        {
-          method: "POST",
-          body: JSON.stringify({ menu_item_id: menuItemId, quantity: 1 }),
-        },
-      );
-      setCartCount(cart.item_count);
-      setCartSubtotal(cart.subtotal_paise);
-      notifyCartUpdated();
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `sys-${Date.now()}`,
-          role: "assistant",
-          text: `Added **${dishName}** to your cart. Tap **Review & Confirm Order** or ask me to preview your order.`,
-        },
-      ]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add dish to cart");
-    }
-  }
-
-  async function confirmOrderFromCard(confirmationId: string) {
-    setError("");
-    try {
-      const order = await apiRequest<Record<string, unknown>>("/api/v1/orders", {
+      const res = await fetch(`${API_BASE_URL}/api/v1/voice/speak`, {
         method: "POST",
-        body: JSON.stringify({ confirmation_id: confirmationId }),
-      });
-      const oid = String(order.id ?? "");
-      if (oid) {
-        orderStatusMapRef.current[oid] = String(order.status ?? "PLACED");
-        ordersSeededRef.current = true;
-      }
-      setCartCount(0);
-      setCartSubtotal(0);
-      notifyCartUpdated();
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `ord-${Date.now()}`,
-          role: "assistant",
-          text: "Your order has been placed safely!",
-          cards: [{ card_type: "order_status", data: order }],
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-      ]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Order confirmation failed");
+        body: JSON.stringify({ text: clean }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { audio_base64?: string; mime_type?: string };
+      if (!data.audio_base64) return;
+      const audio = new Audio(`data:${data.mime_type || "audio/wav"};base64,${data.audio_base64}`);
+      await audio.play();
+    } catch {
+      // Optional TTS fail-open.
     }
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void sendPrompt(input);
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-      <section
-        className="flex min-h-[70vh] flex-col rounded-2xl border"
-        style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
-      >
-        <div
-          className="flex items-center justify-between border-b px-5 py-3"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <div>
-            <h1 className="text-lg font-semibold">Twiggy Genie</h1>
-            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-              Every tool call is visible and backend guardrails stay enforced.
-            </p>
-          </div>
-          <Link
-            href="/cart"
-            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white tabular"
+    <div className="mx-auto flex h-[calc(100vh-140px)] min-h-[540px] max-w-4xl flex-col overflow-hidden rounded-3xl border shadow-sm" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5" style={{ borderColor: "var(--border)" }}>
+        <div className="flex items-center gap-2.5">
+          <span
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold text-white"
             style={{ backgroundColor: "var(--brand)" }}
           >
-            Cart ({cartCount}) · {formatINR(cartSubtotal)}
+            ✦
+          </span>
+          <div>
+            <h1 className="text-sm font-extrabold leading-tight">Twiggy Genie</h1>
+            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+              {loading ? "Working in background..." : "AI Ordering Assistant"}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/cart"
+            className="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:border-[var(--brand)] hover:text-[var(--brand)]"
+            style={{ borderColor: "var(--border)" }}
+          >
+            🛒 {cartCount} {cartCount > 0 ? `· ${formatINR(cartSubtotal)}` : ""}
+          </Link>
+          {sessionOrders.length > 0 && (
+            <Link
+              href="/orders"
+              className="rounded-lg border px-2.5 py-1 text-[11px] font-bold"
+              style={{ borderColor: "#1BA672", color: "#1BA672" }}
+            >
+              📦 {sessionOrders.length}
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={resetChat}
+            className="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition hover:border-[var(--brand)] hover:text-[var(--brand)]"
+            style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
+          >
+            New Chat
+          </button>
+          <Link
+            href="/"
+            className="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition hover:border-[var(--brand)] hover:text-[var(--brand)]"
+            style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
+          >
+            Browse Menu
           </Link>
         </div>
+      </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {messages.map((msg) => (
+      <div className="flex-1 space-y-5 overflow-y-auto px-5 py-6">
+        {messages.map((msg) => (
+          <div
+            key={msg.id}
+            className={`flex flex-col gap-2 ${msg.role === "user" ? "items-end" : "items-start"}`}
+          >
             <div
-              key={msg.id}
-              className={`flex flex-col gap-2 ${msg.role === "user" ? "items-end" : "items-start"}`}
+              className={`max-w-[82%] whitespace-pre-wrap px-4 py-2.5 text-sm leading-relaxed ${
+                msg.role === "user" ? "rounded-2xl rounded-br-sm" : "rounded-2xl rounded-bl-sm"
+              }`}
+              style={{
+                backgroundColor: msg.role === "user" ? "var(--brand)" : "var(--surface-muted)",
+                color: msg.role === "user" ? "#ffffff" : "var(--text)",
+              }}
             >
-              <div
-                className="max-w-[85%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap"
-                style={{
-                  backgroundColor:
-                    msg.role === "user" ? "var(--brand)" : "var(--surface-muted)",
-                  color: msg.role === "user" ? "#ffffff" : "var(--text)",
-                }}
-              >
-                {renderFormattedText(msg.text)}
-                {msg.grounded === false && (
-                  <div
-                    className="mt-1.5 text-[11px] font-semibold"
-                    style={{ color: "#92400e" }}
-                  >
-                    Price text sanitized against verified menu data.
-                  </div>
+              {renderFormattedText(msg.text)}
+            </div>
+
+            {msg.role === "assistant" && msg.id !== "welcome" && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                <button
+                  type="button"
+                  onClick={() => void speakText(msg.text)}
+                  className="rounded-full border px-2 py-0.5 transition hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                  style={{ borderColor: "var(--border)" }}
+                  title="Read aloud"
+                >
+                  🔊 Listen
+                </button>
+                {showDebugTrace && msg.toolTrace && msg.toolTrace.length > 0 && (
+                  <details className="rounded-lg border px-2 py-0.5" style={{ borderColor: "var(--border)" }}>
+                    <summary className="cursor-pointer select-none font-medium">
+                      Steps taken ({msg.toolTrace.length})
+                    </summary>
+                    <ul className="mt-1 space-y-0.5 font-mono text-[10px]">
+                      {msg.toolTrace.map((t, idx) => (
+                        <li key={idx}>
+                          {t.status === "ok" || t.status === "success" ? "✓" : "·"} {t.tool_name}
+                          {t.summary ? ` — ${t.summary}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
               </div>
+            )}
 
-              {msg.cards && msg.cards.length > 0 && (
+            {msg.cards && msg.cards.length > 0 && (
+              <div className="w-full max-w-[92%]">
                 <GenieCardsList
                   messageId={msg.id}
                   cards={msg.cards}
-                  onQuickAdd={(mid, dishName) => void quickAddFromCard(mid, dishName)}
-                  onConfirmOrder={(confId) => void confirmOrderFromCard(confId)}
+                  cartQtyMap={cartQtyMap}
+                  onQuickAdd={(mid, dishName) => void quickAddDish(mid, dishName)}
+                  onUpdateQty={(mid, nextQty) => void updateDishQty(mid, nextQty)}
+                  onConfirmOrder={(confId, override, pm) => confirmOrder(confId, override, pm)}
+                  onRefreshPreview={(oldConfId) => refreshPreviewCard(oldConfId)}
                 />
-              )}
+              </div>
+            )}
+          </div>
+        ))}
 
-              {msg.toolTrace && msg.toolTrace.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {msg.toolTrace.map((trace, tIdx) => (
-                    <span
-                      key={tIdx}
-                      className="rounded-full border px-2.5 py-1 text-xs"
-                      style={{
-                        borderColor: "var(--border)",
-                        backgroundColor: "var(--brand-soft)",
-                        color: "var(--brand)",
-                      }}
-                    >
-                      {trace.tool_name}: {trace.summary || trace.status}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ))}
-
-          {loading ? (
-            <div className="skeleton h-12 w-2/3 rounded-2xl" aria-label="Thinking" />
-          ) : null}
-        </div>
-
-        {error ? (
+        {loading && (
           <div
-            className="mx-5 mb-2 rounded-lg px-3 py-2 text-xs"
-            style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+            className="inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs"
+            style={{ backgroundColor: "var(--surface-muted)", color: "var(--text-muted)" }}
           >
-            {error}
+            <span className="h-2 w-2 animate-pulse rounded-full" style={{ backgroundColor: "var(--brand)" }} />
+            Thinking... (safe to minimize or switch pages)
           </div>
-        ) : null}
+        )}
+        <div ref={messagesEndRef} />
+      </div>
 
+      {error && (
         <div
-          className="border-t p-4"
-          style={{ borderColor: "var(--border)" }}
+          className="mx-5 mb-2 rounded-xl px-3.5 py-2 text-xs"
+          style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
         >
-          <div className="mb-3 flex flex-wrap gap-2">
-            {QUICK_PROMPTS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => void sendPrompt(chip)}
-                className="rounded-full border px-3 py-1 text-xs hover:opacity-80"
-                style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
+          {error}
+        </div>
+      )}
 
-          <form onSubmit={handleSubmit} className="flex gap-2">
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask for restaurants, dishes, diet-safe meals..."
-              className="flex-1 rounded-xl border px-4 py-2.5 text-sm"
-              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-            />
+      <div className="border-t px-4 py-3.5" style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}>
+        <div className="mb-2.5 flex flex-wrap gap-1.5">
+          {QUICK_PROMPTS.map((chip) => (
             <button
-              type="submit"
-              disabled={loading || !input.trim()}
-              className="rounded-xl px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-              style={{ backgroundColor: "var(--brand)" }}
+              key={chip}
+              type="button"
+              onClick={() => void sendMessage(chip)}
+              disabled={loading}
+              className="rounded-full border px-3 py-1 text-[11px] font-medium transition hover:border-[var(--brand)] hover:text-[var(--brand)] disabled:opacity-50"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-muted)" }}
             >
-              Send
+              {chip}
             </button>
-          </form>
+          ))}
         </div>
-      </section>
 
-      <aside className="space-y-4">
-        <div
-          className="rounded-2xl border p-4"
-          style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
-        >
-          <h2 className="text-sm font-semibold">Live Cart Summary</h2>
-          <p className="mt-2 text-2xl font-bold tabular">{formatINR(cartSubtotal)}</p>
-          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-            {cartCount} item(s) in cart
-          </p>
-          <Link
-            href="/cart"
-            className="mt-4 block w-full rounded-lg border px-3 py-2 text-center text-sm font-medium"
-            style={{ borderColor: "var(--border)" }}
+        <form onSubmit={handleSubmit} className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void toggleVoiceRecording()}
+            aria-label={recording ? "Stop voice recording" : "Start voice recording"}
+            title={recording ? "Stop recording" : "Speak to Genie"}
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition hover:border-[var(--brand)] hover:text-[var(--brand)] ${
+              recording ? "animate-pulse text-white" : ""
+            }`}
+            style={{
+              backgroundColor: recording ? "var(--danger)" : "var(--bg)",
+              borderColor: recording ? "var(--danger)" : "var(--border)",
+              color: recording ? "#ffffff" : "var(--text)",
+            }}
           >
-            Review & Confirm Order
-          </Link>
-        </div>
-
-        <div
-          className="rounded-2xl border p-4 text-xs space-y-2"
-          style={{
-            backgroundColor: "var(--amber-soft)",
-            borderColor: "var(--border)",
-            color: "#78350f",
-          }}
-        >
-          <p className="font-semibold">Safety Checkpoints</p>
-          <ul className="list-disc pl-4 space-y-1">
-            <li>Diet & allergen filters enforced in backend</li>
-            <li>Unknown allergens blocked by default</li>
-            <li>Preview + explicit confirmation required</li>
-            <li>Extra approval above ₹2,000</li>
-          </ul>
-        </div>
-      </aside>
+            {recording ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2.5" />
+              </svg>
+            ) : (
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+              </svg>
+            )}
+          </button>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask Genie what you're craving, allergies, or budget..."
+            className="h-11 flex-1 rounded-full border px-4 text-sm focus:outline-none"
+            style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}
+          />
+          <button
+            type="submit"
+            disabled={loading || !input.trim()}
+            className="h-11 shrink-0 rounded-full px-5 text-sm font-bold text-white transition hover:opacity-95 disabled:opacity-50"
+            style={{ backgroundColor: "var(--brand)" }}
+          >
+            Send
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
