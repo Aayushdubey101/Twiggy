@@ -53,16 +53,26 @@ class Settings(BaseSettings):
     kafka_client_id: str = "twiggy-v1"
     kafka_topic_prefix: str = "twiggy."
 
-    # Default to local Ollama; switch to gemini, groq, or openai for deployment.
+    # Default to local Ollama; switch to gemini, groq, nvidia, openrouter, or openai for deployment.
     llm_provider: str = "ollama"
     llm_model: str = "qwen2.5:7b"
     llm_fast_model: str = ""
     llm_fallback_provider: str = ""
     llm_fallback_model: str = ""
+    llm_router_chain: str = ""
+    llm_router_cooldown_429_seconds: int = 60
+    llm_router_cooldown_5xx_seconds: int = 30
     ollama_base_url: str = "http://localhost:11434/v1"
     gemini_api_key: str = ""
     groq_api_key: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-120b"
+    nvidia_api_key: str = ""
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nvidia_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "openrouter/free"
     openai_api_key: str = ""
 
     # Voice ordering via Sarvam AI (STT + TTS for Indian languages & Hinglish).
