@@ -57,7 +57,35 @@ class RestaurantService:
         if effective_diet == DietType.VEG.value:
             conditions.append(Restaurant.is_veg_only.is_(True))
         elif effective_diet == DietType.JAIN.value:
-            conditions.append(Restaurant.is_jain_friendly.is_(True))
+            conditions.append(
+                exists(
+                    select(MenuItem.id).where(
+                        MenuItem.restaurant_id == Restaurant.id,
+                        MenuItem.is_available.is_(True),
+                        MenuItem.diet_type == DietType.JAIN.value,
+                    )
+                )
+            )
+        elif effective_diet == DietType.EGGETARIAN.value:
+            conditions.append(
+                exists(
+                    select(MenuItem.id).where(
+                        MenuItem.restaurant_id == Restaurant.id,
+                        MenuItem.is_available.is_(True),
+                        MenuItem.diet_type.in_(["eggetarian", "egg"]),
+                    )
+                )
+            )
+        elif effective_diet == DietType.NONVEG.value:
+            conditions.append(
+                exists(
+                    select(MenuItem.id).where(
+                        MenuItem.restaurant_id == Restaurant.id,
+                        MenuItem.is_available.is_(True),
+                        MenuItem.diet_type == DietType.NONVEG.value,
+                    )
+                )
+            )
         if effective_max_price is not None:
             conditions.append(
                 (Restaurant.price_for_two_paise > 0)
@@ -68,13 +96,22 @@ class RestaurantService:
         if params.query.strip():
             normalized_q = normalize_search_query(params.query)
             pattern = f"%{normalized_q}%"
-            dish_exists = exists(
-                select(MenuItem.id).where(
-                    MenuItem.restaurant_id == Restaurant.id,
-                    MenuItem.is_available.is_(True),
-                    MenuItem.name.ilike(pattern) | MenuItem.category.ilike(pattern),
+            dish_conditions = [
+                MenuItem.restaurant_id == Restaurant.id,
+                MenuItem.is_available.is_(True),
+                MenuItem.name.ilike(pattern) | MenuItem.category.ilike(pattern),
+            ]
+            if effective_diet == DietType.VEG.value:
+                dish_conditions.append(
+                    MenuItem.diet_type.in_([DietType.VEG.value, DietType.JAIN.value])
                 )
-            )
+            elif effective_diet == DietType.JAIN.value:
+                dish_conditions.append(MenuItem.diet_type == DietType.JAIN.value)
+            elif effective_diet == DietType.EGGETARIAN.value:
+                dish_conditions.append(MenuItem.diet_type.in_(["eggetarian", "egg"]))
+            elif effective_diet == DietType.NONVEG.value:
+                dish_conditions.append(MenuItem.diet_type == DietType.NONVEG.value)
+            dish_exists = exists(select(MenuItem.id).where(*dish_conditions))
             conditions.append(
                 Restaurant.name.ilike(pattern) | Restaurant.area.ilike(pattern) | dish_exists
             )
@@ -209,7 +246,11 @@ class RestaurantService:
         if diet == DietType.VEG.value:
             stmt = stmt.where(MenuItem.diet_type.in_([DietType.VEG.value, DietType.JAIN.value]))
         elif diet == DietType.JAIN.value:
-            stmt = stmt.where(MenuItem.is_jain_friendly.is_(True))
+            stmt = stmt.where(MenuItem.diet_type == DietType.JAIN.value)
+        elif diet == DietType.EGGETARIAN.value:
+            stmt = stmt.where(MenuItem.diet_type.in_(["eggetarian", "egg"]))
+        elif diet == DietType.NONVEG.value:
+            stmt = stmt.where(MenuItem.diet_type == DietType.NONVEG.value)
 
         stmt = stmt.order_by(Restaurant.rating.desc(), MenuItem.price_paise.asc()).limit(limit)
         rows = (await self._session.execute(stmt)).all()
