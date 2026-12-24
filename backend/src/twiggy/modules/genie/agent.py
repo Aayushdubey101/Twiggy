@@ -24,18 +24,22 @@ from twiggy.modules.genie.output_checker import (
     verify_reply_prices,
     verify_reply_ratings,
 )
+from twiggy.config import get_settings
 from twiggy.modules.genie.provider import (
-    build_fallback_model,
-    build_fast_model,
-    build_model,
+    build_model_for_candidate,
     is_llm_configured,
+    record_candidate_failure,
+    record_candidate_success,
+    select_router_candidates,
 )
 from twiggy.modules.orders.service import OrderService
 from twiggy.modules.search.mood_mapper import match_mood_dish_terms
+from twiggy.modules.support.service import SupportService
 from twiggy.schemas.cart import AddToCartRequest
 from twiggy.schemas.genie import GenieChatResponse
 from twiggy.schemas.order import PlaceOrderRequest
 from twiggy.schemas.restaurant import RestaurantSearchQuery
+from twiggy.schemas.support import CreateSupportTicketRequest
 
 # Model is resolved dynamically per run so switching LLM_PROVIDER in .env requires no code edits.
 genie_agent: Agent[GenieDeps, str] = Agent(
@@ -117,6 +121,7 @@ async def search_restaurants(
     query: str = "",
     city: str | None = None,
     cuisine: str | None = None,
+    diet: str | None = None,
     max_price_for_two_paise: int | None = None,
     min_rating: float | None = None,
     max_distance_km: float | None = None,
@@ -127,7 +132,9 @@ async def search_restaurants(
     """Search restaurants using fast deterministic SQL filtering.
 
     The authenticated user's city and dietary preference (veg/jain/eggetarian/nonveg)
-    are applied automatically when `city` is omitted. NEVER ask the user for their city.
+    are applied automatically when `city` or `diet` is omitted. When the user
+    explicitly requests a different diet (e.g. 'nonveg' for a friend), pass
+    `diet='nonveg'` (or 'veg', 'jain', 'eggetarian'). NEVER ask the user for their city.
     Use `cuisine` only for culinary styles like 'North Indian', 'South Indian', 'Chinese',
     or 'Biryani'. Use `min_rating=4.0` for '4+ star', `sort_by='rating'` for best rated,
     `sort_by='distance'` for nearest/near-me, and `sort_by='popular'` for famous,
@@ -147,6 +154,14 @@ async def search_restaurants(
     }:
         cleaned_cuisine = None
 
+    valid_diets = {"veg", "jain", "eggetarian", "nonveg"}
+    requested_diet = (diet or "").strip().lower().replace("-", "")
+    if requested_diet == "vegetarian":
+        requested_diet = "veg"
+    elif requested_diet == "egg":
+        requested_diet = "eggetarian"
+    effective_diet = requested_diet if requested_diet in valid_diets else ctx.deps.user.diet
+
     valid_sort = (
         sort_by if sort_by in {"rating", "distance", "price_asc", "popular"} else "rating"
     )
@@ -154,7 +169,7 @@ async def search_restaurants(
         query=query,
         city=city or ctx.deps.user.city,
         cuisine=cleaned_cuisine,
-        diet=ctx.deps.user.diet,
+        diet=effective_diet,
         max_price_for_two_paise=max_price_for_two_paise,
         min_rating=min_rating,
         lat=ctx.deps.user.latitude,
@@ -192,25 +207,32 @@ async def search_dishes(
     ctx: RunContext[GenieDeps],
     query: str,
     city: str | None = None,
+    diet: str | None = None,
     max_price_paise: int | None = None,
     open_only: bool = True,
     limit: int = 10,
 ) -> dict[str, Any]:
     """Fast deterministic dish search by name (e.g. 'rasgulla', 'chole bhature', 'dosa').
 
-    Applies the user's dietary preference automatically and ranks by highest restaurant
-    rating first, then lowest dish price. Prefer this tool whenever the user asks for a
-    specific dish, snack, drink pairing, or budget meal (set `max_price_paise`, e.g.
-    `20000` for under ₹200).
+    Applies the user's dietary preference automatically when `diet` is omitted.
+    When the user explicitly asks for another diet (e.g. 'nonveg' for a friend),
+    pass `diet='nonveg'` (or 'veg', 'jain', 'eggetarian').
     """
     target_city = city or ctx.deps.user.city
+    valid_diets = {"veg", "jain", "eggetarian", "nonveg"}
+    requested_diet = (diet or "").strip().lower().replace("-", "")
+    if requested_diet == "vegetarian":
+        requested_diet = "veg"
+    elif requested_diet == "egg":
+        requested_diet = "eggetarian"
+    effective_diet = requested_diet if requested_diet in valid_diets else ctx.deps.user.diet
     safe_limit = max(1, min(limit, 20))
     service = RestaurantService(ctx.deps.session)
     async with ctx.deps.session_lock:
         hits = await service.search_dishes(
             query=query,
             city=target_city,
-            diet=ctx.deps.user.diet,
+            diet=effective_diet,
             open_only=open_only,
             limit=40 if max_price_paise is not None else safe_limit,
         )
@@ -428,8 +450,14 @@ async def add_to_cart(
     quantity: int = 1,
     spice_preference: str | None = None,
     special_instructions: str | None = None,
+    override_diet: bool = False,
 ) -> dict[str, Any]:
-    """Add a dish to the user's cart after backend guardrail checks."""
+    """Add a dish to the user's cart after backend guardrail checks.
+
+    Keep `override_diet=False` by default. Set `override_diet=True` ONLY after
+    explicitly warning the user about the diet mismatch and receiving their confirmation
+    (e.g. ordering non-veg for a friend on a veg profile).
+    """
     try:
         async with ctx.deps.session_lock:
             cart = await CartService(ctx.deps.session).add_item(
@@ -439,6 +467,7 @@ async def add_to_cart(
                     quantity=quantity,
                     spice_preference=spice_preference,
                     special_instructions=special_instructions,
+                    override_diet=override_diet,
                 ),
             )
         ctx.deps.record_tool(
@@ -466,8 +495,15 @@ async def view_cart(ctx: RunContext[GenieDeps]) -> dict[str, Any]:
 
 
 @genie_agent.tool
-async def preview_order(ctx: RunContext[GenieDeps]) -> dict[str, Any]:
-    """Generate order totals and a single-use confirmation ID before ordering."""
+async def preview_order(
+    ctx: RunContext[GenieDeps],
+    default_payment_mode: str = "cod",
+) -> dict[str, Any]:
+    """Generate order totals and a single-use confirmation ID before ordering.
+
+    Set `default_payment_mode='online'` whenever the user mentions UPI, QR, or online
+    payment so the chat renders the inline UPI QR code automatically.
+    """
     try:
         async with ctx.deps.session_lock:
             preview = await OrderService(ctx.deps.session).preview_order(ctx.deps.user)
@@ -476,6 +512,8 @@ async def preview_order(ctx: RunContext[GenieDeps]) -> dict[str, Any]:
             summary=f"Issued confirmation ID for ₹{preview.total_paise / 100:.2f}",
         )
         data = preview.model_dump(mode="json")
+        mode = "online" if str(default_payment_mode).strip().lower() in {"online", "upi", "qr"} else "cod"
+        data["default_payment_mode"] = mode
         ctx.deps.record_output(data)
         ctx.deps.add_card("order_preview", data)
         return data
@@ -492,15 +530,46 @@ async def place_order(
     delivery_city: str | None = None,
     high_value_approved: bool = False,
 ) -> dict[str, Any]:
-    """Place an order using an explicitly approved confirmation ID."""
+    """Place an order using an explicitly approved confirmation ID.
+
+    Always pass `delivery_city` matching the previewed restaurant's city when
+    placing a cross-city order (e.g. ordering in Jaipur from a Prayagraj profile).
+    """
+    msg_l = (ctx.deps.current_user_message or "").lower()
+    mentions_online_pay = bool(
+        re.search(
+            r"\b(upi|qr|online\s+pay\w*|already\s+paid|paid\s+already|payment\s+done|pay\s+online|gpay|phonepe|paytm)\b",
+            msg_l,
+        )
+    )
+    mentions_cod = bool(re.search(r"\b(cod|cash\s+on\s+delivery)\b", msg_l))
+    if mentions_online_pay and not mentions_cod:
+        ctx.deps.record_tool(
+            "place_order",
+            status="blocked",
+            summary="Blocked: UPI/online payment requires QR confirmation button click",
+        )
+        return {
+            "payment_required": True,
+            "error": (
+                "Online/UPI orders cannot be placed directly from chat text—even if payment is "
+                "claimed as already completed. Call preview_order(default_payment_mode='online') "
+                "so the user can scan the inline QR code and tap Simulate Pay."
+            ),
+        }
     try:
+        effective_city = (delivery_city or "").strip() or None
         async with ctx.deps.session_lock:
+            if not effective_city:
+                cart_view = await CartService(ctx.deps.session).view_cart(ctx.deps.user)
+                if cart_view.groups and len(cart_view.groups) == 1:
+                    effective_city = cart_view.groups[0].restaurant_city
             order = await OrderService(ctx.deps.session).place_order(
                 ctx.deps.user,
                 PlaceOrderRequest(
                     confirmation_id=confirmation_id,
                     delivery_address=delivery_address,
-                    delivery_city=delivery_city,
+                    delivery_city=effective_city,
                     high_value_approved=high_value_approved,
                 ),
             )
@@ -566,6 +635,76 @@ async def cancel_order(
         return order.model_dump(mode="json")
     except (AppError, ValueError) as exc:
         ctx.deps.record_tool("cancel_order", status="error", summary=str(exc))
+        return {"error": str(exc)}
+
+
+@genie_agent.tool
+async def create_support_ticket(
+    ctx: RunContext[GenieDeps],
+    order_id: str,
+    category: str = "other",
+    description: str = "",
+) -> dict[str, Any]:
+    """Register a customer support complaint tied to a confirmed order ID."""
+    valid_cats = {
+        "late_delivery",
+        "missing_item",
+        "wrong_item",
+        "quality",
+        "payment_refund",
+        "other",
+    }
+    safe_cat = category.strip().lower()
+    if safe_cat not in valid_cats:
+        safe_cat = "other"
+    try:
+        async with ctx.deps.session_lock:
+            ticket = await SupportService(ctx.deps.session).create_ticket(
+                ctx.deps.user,
+                CreateSupportTicketRequest(
+                    order_id=UUID(order_id),
+                    category=safe_cat,  # type: ignore[arg-type]
+                    description=description.strip() or "Customer reported an issue with this order.",
+                ),
+            )
+        ctx.deps.record_tool(
+            "create_support_ticket",
+            arguments={"order_id": order_id, "category": safe_cat},
+            summary=f"Registered ticket {ticket.ticket_code}",
+        )
+        data = ticket.model_dump(mode="json")
+        ctx.deps.record_output(data)
+        return data
+    except (AppError, ValueError) as exc:
+        ctx.deps.record_tool("create_support_ticket", status="error", summary=str(exc))
+        return {"error": str(exc)}
+
+
+@genie_agent.tool
+async def get_support_tickets(ctx: RunContext[GenieDeps]) -> dict[str, Any]:
+    """List customer support tickets submitted by the authenticated user."""
+    async with ctx.deps.session_lock:
+        tickets = await SupportService(ctx.deps.session).list_tickets(ctx.deps.user)
+    ctx.deps.record_tool("get_support_tickets", summary=f"Found {len(tickets)} ticket(s)")
+    data = {"total": len(tickets), "tickets": [t.model_dump(mode="json") for t in tickets]}
+    ctx.deps.record_output(data)
+    return data
+
+
+@genie_agent.tool
+async def check_refund_status(ctx: RunContext[GenieDeps], order_id: str) -> dict[str, Any]:
+    """Check the refund lifecycle timeline for a cancelled order."""
+    try:
+        async with ctx.deps.session_lock:
+            status = await SupportService(ctx.deps.session).get_refund_status(
+                ctx.deps.user, UUID(order_id)
+            )
+        ctx.deps.record_tool("check_refund_status", summary=f"Refund stage: {status.current_stage}")
+        data = status.model_dump(mode="json")
+        ctx.deps.record_output(data)
+        return data
+    except (AppError, ValueError) as exc:
+        ctx.deps.record_tool("check_refund_status", status="error", summary=str(exc))
         return {"error": str(exc)}
 
 
@@ -655,15 +794,40 @@ async def run_genie_turn(
     )
 
     intent_tier = classify_intent_tier(message)
-    active_model = build_fast_model() if intent_tier == "fast" else build_model()
+    deps.current_user_message = message
+    cfg = get_settings()
+    fast_override = cfg.llm_fast_model.strip() if intent_tier == "fast" and cfg.llm_fast_model.strip() else None
+    candidates = select_router_candidates(cfg, fast_model_override=fast_override)
     turn_start = time.perf_counter()
-    try:
-        result = await genie_agent.run(contextual_prompt, deps=deps, model=active_model)
-    except Exception:
-        fallback = build_fallback_model()
-        if fallback is None:
-            raise
-        result = await genie_agent.run(contextual_prompt, deps=deps, model=fallback)
+    result = None
+    last_exc: Exception | None = None
+    used_candidate_key = ""
+    attempts = 0
+    for candidate in candidates:
+        attempts += 1
+        active_model = build_model_for_candidate(candidate, cfg)
+        try:
+            result = await genie_agent.run(contextual_prompt, deps=deps, model=active_model)
+            record_candidate_success(candidate.key)
+            used_candidate_key = candidate.key
+            break
+        except Exception as exc:
+            record_candidate_failure(candidate.key, exc, settings=cfg)
+            last_exc = exc
+            emit_trace_span(
+                "genie.router_fallback",
+                latency_ms=int((time.perf_counter() - turn_start) * 1000),
+                status="error",
+                attributes={
+                    "candidate": candidate.key,
+                    "attempt": attempts,
+                    "error_type": type(exc).__name__,
+                },
+            )
+    if result is None:
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("No configured LLM candidates available in Smart LLM Router.")
     turn_latency_ms = int((time.perf_counter() - turn_start) * 1000)
     emit_trace_span(
         "genie.turn",
@@ -673,6 +837,9 @@ async def run_genie_turn(
             "user_id": str(user.id),
             "conversation_id": conv_id,
             "intent_tier": intent_tier,
+            "model_used": used_candidate_key,
+            "attempts": attempts,
+            "fallback_used": attempts > 1,
             "tool_count": len(deps.tool_trace),
         },
     )
@@ -717,7 +884,12 @@ async def run_genie_turn(
             deps.add_card("dish", h.model_dump(mode="json"))
 
     cleaned_output = strip_raw_tool_markup(result.output, has_cards=bool(deps.cards))
-    extra_allowed_text = f"{message}\n₹{user.budget_paise / 100:.0f}\n{recent_order_block}"
+    msg_amounts = " ".join(
+        f"₹{m}" for m in re.findall(r"(?<!\d)(\d{2,5})(?!\d)", message)
+    )
+    extra_allowed_text = (
+        f"{message}\n{msg_amounts}\n₹{user.budget_paise / 100:.0f}\n{recent_order_block}"
+    )
     check = verify_reply_prices(
         cleaned_output,
         deps.tool_outputs,
@@ -867,11 +1039,22 @@ async def run_genie_turn(
     )
 
     cart = await CartService(deps.session).view_cart(deps.user)
+    # If an order was already placed in this turn, drop any stale order_preview card
+    # so the user never sees "Confirm & Place Order" for an already-placed order.
+    placed_in_turn = any(
+        t.tool_name == "place_order" and t.status in {"ok", "success"}
+        for t in deps.tool_trace
+    )
+    final_cards = (
+        [c for c in deps.cards if c.card_type != "order_preview"]
+        if placed_in_turn
+        else deps.cards
+    )
     return GenieChatResponse(
         reply=safe_reply,
         conversation_id=conv_id,
         tool_trace=deps.tool_trace,
-        cards=deps.cards,
+        cards=final_cards,
         grounded=is_grounded,
         cart_item_count=cart.item_count,
         cart_subtotal_paise=cart.subtotal_paise,
