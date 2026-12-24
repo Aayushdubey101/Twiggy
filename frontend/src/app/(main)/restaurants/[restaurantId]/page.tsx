@@ -56,7 +56,7 @@ export default function RestaurantMenuPage() {
   const [menu, setMenu] = useState<RestaurantMenu | null>(null);
   const [cart, setCart] = useState<CartState | null>(null);
   const [recommendations, setRecommendations] = useState<DishRecommendation[]>([]);
-  const [dietFilter, setDietFilter] = useState<"" | "veg" | "jain">("");
+  const [dietFilter, setDietFilter] = useState<"" | "veg" | "jain" | "eggetarian" | "nonveg">("");
   const [searchDish, setSearchDish] = useState(initialDish);
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
@@ -112,14 +112,23 @@ export default function RestaurantMenuPage() {
       return [];
     }
     const q = searchDish.trim().toLowerCase();
+    const dietMatched = menu.items.filter((item) => {
+      if (!dietFilter) return true;
+      const dt = (item.diet_type || "").toLowerCase();
+      if (dietFilter === "veg") return dt === "veg" || dt === "jain";
+      if (dietFilter === "jain") return dt === "jain";
+      if (dietFilter === "eggetarian") return dt === "eggetarian" || dt === "egg";
+      if (dietFilter === "nonveg") return dt === "nonveg";
+      return true;
+    });
     const filtered = q
-      ? menu.items.filter(
+      ? dietMatched.filter(
           (item) =>
             item.name.toLowerCase().includes(q) ||
             (item.category?.toLowerCase().includes(q) ?? false) ||
             (item.description?.toLowerCase().includes(q) ?? false),
         )
-      : menu.items;
+      : dietMatched;
 
     const groups = new Map<string, MenuItem[]>();
     for (const item of filtered) {
@@ -129,7 +138,7 @@ export default function RestaurantMenuPage() {
       groups.set(cat, list);
     }
     return Array.from(groups.entries());
-  }, [menu, searchDish]);
+  }, [menu, searchDish, dietFilter]);
 
   useEffect(() => {
     if (!menu || !restaurant) {
@@ -337,35 +346,62 @@ export default function RestaurantMenuPage() {
         )}
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setDietFilter((p) => (p === "veg" ? "" : "veg"))}
-            className="rounded-full border px-4 py-1.5 text-xs font-semibold"
-            style={{
-              backgroundColor: dietFilter === "veg" ? "var(--brand-soft)" : "var(--surface)",
-              borderColor: dietFilter === "veg" ? "var(--brand)" : "var(--border)",
-              color: dietFilter === "veg" ? "var(--brand)" : "var(--text)",
-            }}
-          >
-            ● Pure Veg
-          </button>
-          <button
-            type="button"
-            onClick={() => setDietFilter((p) => (p === "jain" ? "" : "jain"))}
-            className="rounded-full border px-4 py-1.5 text-xs font-semibold"
-            style={{
-              backgroundColor: dietFilter === "jain" ? "var(--brand-soft)" : "var(--surface)",
-              borderColor: dietFilter === "jain" ? "var(--brand)" : "var(--border)",
-              color: dietFilter === "jain" ? "var(--brand)" : "var(--text)",
-            }}
-          >
-            Jain Friendly
-          </button>
+          {(
+            [
+              { key: "", label: "All" },
+              { key: "veg", label: "● Veg" },
+              { key: "jain", label: "Jain" },
+              { key: "eggetarian", label: "Eggetarian" },
+              { key: "nonveg", label: "Non-Veg" },
+            ] as const
+          ).map((opt) => {
+            const active = dietFilter === opt.key;
+            return (
+              <button
+                key={opt.key || "all"}
+                type="button"
+                onClick={() => setDietFilter(opt.key)}
+                className="rounded-full border px-4 py-1.5 text-xs font-semibold transition"
+                style={{
+                  backgroundColor: active ? "var(--brand-soft)" : "var(--surface)",
+                  borderColor: active ? "var(--brand)" : "var(--border)",
+                  color: active ? "var(--brand)" : "var(--text)",
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Collapsible Menu Category Accordions */}
       <div className="space-y-6">
+        {groupedDishes.length === 0 && (
+          <div
+            className="rounded-2xl border p-8 text-center space-y-3"
+            style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+          >
+            <p className="text-base font-bold">
+              No {dietFilter ? `${dietFilter} ` : ""}dishes found
+              {searchDish.trim() ? ` for “${searchDish.trim()}”` : ""}
+            </p>
+            <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+              Try switching diet filter or clearing your search to view this restaurant&apos;s menu.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setDietFilter("");
+                setSearchDish("");
+              }}
+              className="rounded-full px-4 py-2 text-xs font-bold text-white"
+              style={{ backgroundColor: "var(--brand)" }}
+            >
+              Show All Dishes
+            </button>
+          </div>
+        )}
         {groupedDishes.map(([category, items]) => {
           const collapsed = Boolean(collapsedCategories[category]);
           return (

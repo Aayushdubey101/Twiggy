@@ -16,8 +16,18 @@ const FOOD_PLATES = [
   { label: "Street Food", value: "Street Food", cuisineKey: "street food" },
   { label: "Mughlai", value: "Mughlai", cuisineKey: "mughlai" },
   { label: "Cafe", value: "Cafe", cuisineKey: "cafe" },
-  { label: "Desserts", value: "Desserts", cuisineKey: "desserts" },
+  { label: "Desserts & Bakery", value: "Bakery", cuisineKey: "desserts" },
 ];
+
+function formatLocation(area: string | null | undefined, city: string): string {
+  const cleanCity = city.trim();
+  const cleanArea = (area ?? "").trim();
+  if (!cleanArea || cleanArea.toLowerCase() === cleanCity.toLowerCase()) {
+    return cleanCity;
+  }
+  const titledArea = cleanArea.charAt(0).toUpperCase() + cleanArea.slice(1);
+  return `${titledArea}, ${cleanCity}`;
+}
 
 function RestaurantCard({ rest }: { rest: RestaurantSummary }) {
   const imageUrl = rest.image_url || getFoodImage(rest.cuisines, rest.external_id);
@@ -48,9 +58,7 @@ function RestaurantCard({ rest }: { rest: RestaurantSummary }) {
           <span className="tabular text-xs font-extrabold uppercase tracking-wide">
             {rest.price_for_two_paise > 0
               ? `${formatINR(rest.price_for_two_paise)} FOR TWO`
-              : rest.data_source === "openstreetmap"
-                ? "OSM VERIFIED"
-                : rest.city.toUpperCase()}
+              : rest.city.toUpperCase()}
           </span>
           {!rest.is_open && (
             <span className="rounded bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase">
@@ -77,7 +85,7 @@ function RestaurantCard({ rest }: { rest: RestaurantSummary }) {
           {rest.cuisines.join(", ")}
         </p>
         <p className="line-clamp-1 text-xs" style={{ color: "var(--text-muted)" }}>
-          {rest.area ? `${rest.area}, ${rest.city}` : rest.city}
+          {formatLocation(rest.area, rest.city)}
         </p>
       </div>
     </Link>
@@ -88,81 +96,163 @@ export default function HomePage() {
   const [city, setCity] = useState("Prayagraj");
   const [activeQuery, setActiveQuery] = useState("");
   const [cuisine, setCuisine] = useState("");
-  const [dietFilter, setDietFilter] = useState<"" | "veg" | "jain">("");
-  const [minRating4, setMinRating4] = useState(false);
+  const [dietFilter, setDietFilter] = useState<"" | "veg" | "jain" | "eggetarian" | "nonveg">("");
+  const [minRating, setMinRating] = useState<string>("");
   const [under600, setUnder600] = useState(false);
   const [openOnly, setOpenOnly] = useState(true);
 
   const [restaurants, setRestaurants] = useState<RestaurantSummary[]>([]);
   const [topChains, setTopChains] = useState<RestaurantSummary[]>([]);
   const [total, setTotal] = useState(0);
+  const [contextual, setContextual] = useState<{
+    time_slot: string;
+    weather_note: string | null;
+    suggested_queries: string[];
+  } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cityHydrated, setCityHydrated] = useState(false);
 
   const mindScrollRef = useRef<HTMLDivElement>(null);
   const chainsScrollRef = useRef<HTMLDivElement>(null);
+  const reqIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const fetchRestaurants = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const params = new URLSearchParams();
-    params.set("city", city);
-    params.set("open_only", String(openOnly));
-    params.set("limit", "24");
-    if (activeQuery.trim()) {
-      params.set("query", activeQuery.trim());
-    }
-    if (cuisine) {
-      params.set("cuisine", cuisine);
-    }
-    if (dietFilter) {
-      params.set("diet", dietFilter);
-    }
-    if (minRating4) {
-      params.set("min_rating", "4.0");
-    }
-    if (under600) {
-      params.set("max_price_for_two_paise", "60000");
-    }
+  const fetchRestaurants = useCallback(
+    async (offset = 0, append = false) => {
+      if (!append) {
+        abortRef.current?.abort();
+      }
+      const controller = new AbortController();
+      if (!append) {
+        abortRef.current = controller;
+      }
+      const reqId = ++reqIdRef.current;
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      const params = new URLSearchParams();
+      params.set("city", city);
+      params.set("open_only", String(openOnly));
+      params.set("limit", "24");
+      params.set("offset", String(offset));
+      if (activeQuery.trim()) {
+        params.set("query", activeQuery.trim());
+      }
+      if (cuisine) {
+        params.set("cuisine", cuisine);
+      }
+      if (dietFilter) {
+        params.set("diet", dietFilter);
+      }
+      if (minRating) {
+        params.set("min_rating", minRating);
+      }
+      if (under600) {
+        params.set("max_price_for_two_paise", "60000");
+      }
 
-    try {
-      const data = await apiRequest<PaginatedRestaurants>(
-        `/api/v1/restaurants?${params.toString()}`,
-      );
-      setRestaurants(data.items);
-      setTotal(data.pagination.total);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load restaurants");
-    } finally {
-      setLoading(false);
-    }
-  }, [city, activeQuery, cuisine, dietFilter, minRating4, under600, openOnly]);
+      try {
+        const data = await apiRequest<PaginatedRestaurants>(
+          `/api/v1/restaurants?${params.toString()}`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        if (reqId !== reqIdRef.current) return;
+        setRestaurants((prev) => {
+          if (!append) return data.items;
+          const seen = new Set(prev.map((r) => r.id));
+          return [...prev, ...data.items.filter((r) => !seen.has(r.id))];
+        });
+        setTotal(data.pagination.total);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (reqId !== reqIdRef.current) return;
+        setError(err instanceof Error ? err.message : "Failed to load restaurants");
+      } finally {
+        if (reqId === reqIdRef.current && !controller.signal.aborted) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [city, activeQuery, cuisine, dietFilter, minRating, under600, openOnly],
+  );
 
   useEffect(() => {
     setCity(getSelectedCity());
     setActiveQuery(getSearchQuery());
+    setCityHydrated(true);
 
-    const onCity = () => setCity(getSelectedCity());
+    const onCity = () => {
+      const next = getSelectedCity();
+      setCity(next);
+    };
     const onSearch = () => setActiveQuery(getSearchQuery());
     window.addEventListener("twiggy:city-updated", onCity);
     window.addEventListener("twiggy:search-updated", onSearch);
     return () => {
       window.removeEventListener("twiggy:city-updated", onCity);
       window.removeEventListener("twiggy:search-updated", onSearch);
+      abortRef.current?.abort();
     };
   }, []);
 
   useEffect(() => {
-    void fetchRestaurants();
-  }, [fetchRestaurants]);
+    if (!cityHydrated) return;
+    void fetchRestaurants(0, false);
+  }, [cityHydrated, fetchRestaurants]);
 
-  // Keep Top Restaurant Chains independent of search query/filters; update only when city changes
+  // Keep Top Restaurant Chains synced with city AND selected cuisine plate.
   useEffect(() => {
+    if (!cityHydrated) return;
+    let cancelled = false;
     const params = new URLSearchParams({ city, open_only: "true", limit: "8" });
-    void apiRequest<PaginatedRestaurants>(`/api/v1/restaurants?${params.toString()}`)
-      .then((data) => setTopChains(data.items))
-      .catch(() => setTopChains([]));
-  }, [city]);
+    if (cuisine) {
+      params.set("cuisine", cuisine);
+    }
+    void apiRequest<PaginatedRestaurants>(`/api/v1/restaurants?${params.toString()}`, {
+      cache: "no-store",
+    })
+      .then((data) => {
+        if (!cancelled) setTopChains(data.items);
+      })
+      .catch(() => {
+        if (!cancelled) setTopChains([]);
+      });
+    void apiRequest<{
+      time_slot: string;
+      weather_note: string | null;
+      suggested_queries: string[];
+    }>(`/api/v1/suggestions/contextual?city=${encodeURIComponent(city)}`)
+      .then((data) => {
+        if (!cancelled) setContextual(data);
+      })
+      .catch(() => {
+        if (!cancelled) setContextual(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cityHydrated, city, cuisine]);
+
+  const hasActiveFilters = Boolean(
+    cuisine || dietFilter || minRating || under600 || !openOnly || activeQuery.trim(),
+  );
+
+  function clearAllFilters() {
+    setCuisine("");
+    setDietFilter("");
+    setMinRating("");
+    setUnder600(false);
+    setOpenOnly(true);
+    if (activeQuery.trim()) {
+      setSearchQuery("");
+    }
+  }
 
   function scrollRow(ref: React.RefObject<HTMLDivElement | null>, dir: -1 | 1) {
     ref.current?.scrollBy({ left: dir * 380, behavior: "smooth" });
@@ -186,7 +276,7 @@ export default function HomePage() {
               Delivering live across {city}
             </span>
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-4xl">
-              Order food &amp; groceries. Discover best restaurants in {city}.
+              Order food. Discover the best restaurants in {city}.
             </h1>
             <p className="max-w-2xl text-sm text-white/85 sm:text-base">
               Browse top-rated kitchens directly or open <strong>Genie AI</strong> in the bottom
@@ -204,7 +294,7 @@ export default function HomePage() {
                 FOOD DELIVERY
               </div>
               <div className="mt-1 text-base font-bold">Pure Veg &amp; Jain</div>
-              <div className="mt-1 text-xs text-zinc-600">
+              <div className="mt-1 whitespace-nowrap text-xs text-zinc-600">
                 Strict diet &amp; allergen guardrails →
               </div>
             </button>
@@ -218,13 +308,41 @@ export default function HomePage() {
                 TWIGGY GENIE AI
               </div>
               <div className="mt-1 text-base font-bold">Order by Chat</div>
-              <div className="mt-1 text-xs text-zinc-600">
+              <div className="mt-1 whitespace-nowrap text-xs text-zinc-600">
                 Ask for dishes, moods &amp; budgets →
               </div>
             </button>
           </div>
         </div>
       </section>
+
+      {contextual && contextual.suggested_queries.length > 0 && (
+        <section
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs"
+          style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+        >
+          <div className="space-y-0.5">
+            <span className="font-bold uppercase tracking-wide" style={{ color: "var(--brand)" }}>
+              {contextual.time_slot} Picks
+            </span>
+            {contextual.weather_note && (
+              <p style={{ color: "var(--text-muted)" }}>{contextual.weather_note}</p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {contextual.suggested_queries.map((q) => (
+              <Link
+                key={q}
+                href={`/search?q=${encodeURIComponent(q)}&tab=dishes`}
+                className="rounded-full border px-3 py-1 font-semibold transition hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface-muted)" }}
+              >
+                {q} →
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {activeQuery && (
         <div
@@ -273,7 +391,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div ref={mindScrollRef} className="flex gap-6 overflow-x-auto pb-2">
+        <div ref={mindScrollRef} className="flex gap-6 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {FOOD_PLATES.map((plate) => {
             const active = cuisine === plate.value;
             return (
@@ -317,7 +435,7 @@ export default function HomePage() {
           <section className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">
-                Top restaurant chains in {city}
+                {cuisine ? `Top ${cuisine} spots in ${city}` : `Top restaurant chains in ${city}`}
               </h2>
               <div className="flex gap-2">
                 <button
@@ -347,7 +465,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div ref={chainsScrollRef} className="flex gap-6 overflow-x-auto pb-2">
+            <div ref={chainsScrollRef} className="flex gap-6 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {topChains.map((rest) => (
                 <div key={`chain-${rest.id}`} className="w-72 shrink-0 sm:w-80">
                   <RestaurantCard rest={rest} />
@@ -364,7 +482,9 @@ export default function HomePage() {
       <section className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">
-            Restaurants with online food delivery in {city}
+            {cuisine
+              ? `${cuisine} restaurants in ${city}`
+              : `Restaurants with online food delivery in ${city}`}
           </h2>
           <span className="tabular text-xs font-medium" style={{ color: "var(--text-muted)" }}>
             {loading ? "Loading..." : `${total} found`}
@@ -372,42 +492,48 @@ export default function HomePage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setDietFilter((p) => (p === "veg" ? "" : "veg"))}
+          {(
+            [
+              { key: "", label: "All Diets" },
+              { key: "veg", label: "Pure Veg" },
+              { key: "jain", label: "Jain" },
+              { key: "eggetarian", label: "Eggetarian" },
+              { key: "nonveg", label: "Non-Veg" },
+            ] as const
+          ).map((opt) => {
+            const active = dietFilter === opt.key;
+            return (
+              <button
+                key={opt.key || "all"}
+                type="button"
+                onClick={() => setDietFilter(opt.key)}
+                className="rounded-full border px-4 py-1.5 text-xs font-semibold transition"
+                style={{
+                  backgroundColor: active ? "var(--brand-soft)" : "var(--surface)",
+                  borderColor: active ? "var(--brand)" : "var(--border)",
+                  color: active ? "var(--brand)" : "var(--text)",
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+          <select
+            aria-label="Filter by minimum rating"
+            value={minRating}
+            onChange={(e) => setMinRating(e.target.value)}
             className="rounded-full border px-4 py-1.5 text-xs font-semibold transition"
             style={{
-              backgroundColor: dietFilter === "veg" ? "var(--brand-soft)" : "var(--surface)",
-              borderColor: dietFilter === "veg" ? "var(--brand)" : "var(--border)",
-              color: dietFilter === "veg" ? "var(--brand)" : "var(--text)",
+              backgroundColor: minRating ? "var(--brand-soft)" : "var(--surface)",
+              borderColor: minRating ? "var(--brand)" : "var(--border)",
+              color: minRating ? "var(--brand)" : "var(--text)",
             }}
           >
-            Pure Veg
-          </button>
-          <button
-            type="button"
-            onClick={() => setDietFilter((p) => (p === "jain" ? "" : "jain"))}
-            className="rounded-full border px-4 py-1.5 text-xs font-semibold transition"
-            style={{
-              backgroundColor: dietFilter === "jain" ? "var(--brand-soft)" : "var(--surface)",
-              borderColor: dietFilter === "jain" ? "var(--brand)" : "var(--border)",
-              color: dietFilter === "jain" ? "var(--brand)" : "var(--text)",
-            }}
-          >
-            Jain Friendly
-          </button>
-          <button
-            type="button"
-            onClick={() => setMinRating4((v) => !v)}
-            className="rounded-full border px-4 py-1.5 text-xs font-semibold transition"
-            style={{
-              backgroundColor: minRating4 ? "var(--brand-soft)" : "var(--surface)",
-              borderColor: minRating4 ? "var(--brand)" : "var(--border)",
-              color: minRating4 ? "var(--brand)" : "var(--text)",
-            }}
-          >
-            Ratings 4.0+
-          </button>
+            <option value="">Rating: Any</option>
+            <option value="3.5">Rating: 3.5+ ★</option>
+            <option value="4.0">Rating: 4.0+ ★</option>
+            <option value="4.5">Rating: 4.5+ ★</option>
+          </select>
           <button
             type="button"
             onClick={() => setUnder600((v) => !v)}
@@ -432,6 +558,16 @@ export default function HomePage() {
           >
             {openOnly ? "Open Now" : "Include Closed"}
           </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="rounded-full px-3.5 py-1.5 text-xs font-bold underline"
+              style={{ color: "var(--brand)" }}
+            >
+              Clear Filters
+            </button>
+          )}
         </div>
 
         {error && (
@@ -459,19 +595,51 @@ export default function HomePage() {
           </div>
         ) : restaurants.length === 0 ? (
           <div
-            className="rounded-2xl border p-10 text-center"
+            className="space-y-3 rounded-2xl border p-10 text-center"
             style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
           >
             <p className="font-semibold">No matching restaurants found in {city}.</p>
-            <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
-              Try switching city or asking the bottom-right Genie AI assistant.
+            <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+              Try clearing your filters, switching city, or asking Twiggy Genie AI.
             </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                style={{ backgroundColor: "var(--brand)" }}
+              >
+                Clear Filters
+              </button>
+            )}
           </div>
         ) : (
-          <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
-            {restaurants.map((rest) => (
-              <RestaurantCard key={rest.id} rest={rest} />
-            ))}
+          <div className="space-y-6">
+            <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+              {restaurants.map((rest) => (
+                <RestaurantCard key={rest.id} rest={rest} />
+              ))}
+            </div>
+            {restaurants.length < total && (
+              <div className="flex flex-col items-center gap-2 pt-2">
+                <p className="tabular text-xs" style={{ color: "var(--text-muted)" }}>
+                  Showing {restaurants.length} of {total} restaurants in {city}
+                </p>
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void fetchRestaurants(restaurants.length, true)}
+                  className="rounded-xl border px-6 py-2.5 text-sm font-bold transition hover:opacity-90 disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--surface)",
+                    borderColor: "var(--brand)",
+                    color: "var(--brand)",
+                  }}
+                >
+                  {loadingMore ? "Loading more..." : "Load More Restaurants"}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>

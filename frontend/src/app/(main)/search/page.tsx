@@ -40,6 +40,9 @@ export default function SearchPage() {
   const [input, setInput] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"restaurants" | "dishes">("restaurants");
+  const [dietFilter, setDietFilter] = useState<"" | "veg" | "jain" | "eggetarian" | "nonveg">("");
+  const [sortBy, setSortBy] = useState<"rating" | "price_asc" | "popular">("rating");
+  const [minRating, setMinRating] = useState<string>("");
 
   const [dishSuggestions, setDishSuggestions] = useState<DishSearchHit[]>([]);
   const [restaurantSuggestions, setRestaurantSuggestions] = useState<RestaurantSummary[]>([]);
@@ -48,6 +51,7 @@ export default function SearchPage() {
   const [resultRestaurants, setResultRestaurants] = useState<RestaurantSummary[]>([]);
   const [resultDishes, setResultDishes] = useState<DishSearchHit[]>([]);
   const [loadingResults, setLoadingResults] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -56,6 +60,40 @@ export default function SearchPage() {
     const onCity = () => setCity(getSelectedCity());
     window.addEventListener("twiggy:city-updated", onCity);
     return () => window.removeEventListener("twiggy:city-updated", onCity);
+  }, []);
+
+  // Hydrate initial search query & filters from URL query parameters on mount.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const urlQ = (sp.get("q") || "").trim();
+    const rawDiet = (sp.get("diet") || "").toLowerCase();
+    const validDiets = new Set(["veg", "jain", "eggetarian", "nonveg"]);
+    const urlDiet = validDiets.has(rawDiet)
+      ? (rawDiet as "veg" | "jain" | "eggetarian" | "nonveg")
+      : "";
+    const urlSort =
+      sp.get("sort") === "price_asc" || sp.get("sort") === "popular"
+        ? (sp.get("sort") as "price_asc" | "popular")
+        : "rating";
+    const rawRating = sp.get("min_rating") || "";
+    const urlMinRating = ["3.5", "4", "4.0", "4.5"].includes(rawRating)
+      ? rawRating === "4"
+        ? "4.0"
+        : rawRating
+      : "";
+    const urlTab = sp.get("tab") === "dishes" ? "dishes" : sp.get("tab") === "restaurants" ? "restaurants" : undefined;
+    setDietFilter(urlDiet);
+    setSortBy(urlSort);
+    setMinRating(urlMinRating);
+    if (urlQ) {
+      void runFullSearch(urlQ, urlTab, {
+        diet: urlDiet,
+        sort: urlSort,
+        minRating: urlMinRating,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Live categorical suggestions while typing (cleared once a query is committed)
@@ -108,21 +146,54 @@ export default function SearchPage() {
   async function runFullSearch(
     query: string,
     preferredTab?: "restaurants" | "dishes",
+    overrides?: {
+      diet?: "" | "veg" | "jain" | "eggetarian" | "nonveg";
+      sort?: "rating" | "price_asc" | "popular";
+      minRating?: string;
+    },
   ) {
     const q = query.trim();
     if (!q) return;
+    const effDiet = overrides?.diet !== undefined ? overrides.diet : dietFilter;
+    const effSort = overrides?.sort !== undefined ? overrides.sort : sortBy;
+    const effMinRating = overrides?.minRating !== undefined ? overrides.minRating : minRating;
+
     setInput(q);
     setSubmittedQuery(q);
     setDishSuggestions([]);
     setRestaurantSuggestions([]);
     setLoadingResults(true);
+    setSearchError(null);
     if (preferredTab) {
       setActiveTab(preferredTab);
     }
 
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams();
+      urlParams.set("q", q);
+      if (preferredTab) urlParams.set("tab", preferredTab);
+      if (effDiet) urlParams.set("diet", effDiet);
+      if (effSort !== "rating") urlParams.set("sort", effSort);
+      if (effMinRating) urlParams.set("min_rating", effMinRating);
+      window.history.replaceState(null, "", `/search?${urlParams.toString()}`);
+    }
+
     try {
-      const restParams = new URLSearchParams({ query: q, city, open_only: "true", limit: "24" });
+      const restParams = new URLSearchParams({
+        query: q,
+        city,
+        open_only: "true",
+        sort_by: effSort,
+        limit: "24",
+      });
       const dishParams = new URLSearchParams({ query: q, city, open_only: "true", limit: "20" });
+      if (effDiet) {
+        restParams.set("diet", effDiet);
+        dishParams.set("diet", effDiet);
+      }
+      if (effMinRating) {
+        restParams.set("min_rating", effMinRating);
+      }
       const [rests, dishes] = await Promise.all([
         apiRequest<PaginatedRestaurants>(`/api/v1/restaurants?${restParams.toString()}`),
         apiRequest<DishSearchHit[]>(`/api/v1/restaurants/dishes/search?${dishParams.toString()}`),
@@ -130,17 +201,27 @@ export default function SearchPage() {
       setResultRestaurants(rests.items);
       setResultDishes(dishes);
       if (!preferredTab) {
-        // When a search clearly matches dishes, open the Dishes tab first so
-        // users immediately see the exact dish instead of generic restaurant tags.
         setActiveTab(dishes.length > 0 ? "dishes" : "restaurants");
       }
-    } catch {
+    } catch (err) {
       setResultRestaurants([]);
       setResultDishes([]);
+      setSearchError(err instanceof Error ? err.message : "Search failed. Please try again.");
     } finally {
       setLoadingResults(false);
     }
   }
+
+  // Build map of restaurants that genuinely have a matching dish in resultDishes.
+  const matchedDishByRestaurant = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of resultDishes) {
+      if (!map.has(d.restaurant_id)) {
+        map.set(d.restaurant_id, d.dish_name);
+      }
+    }
+    return map;
+  }, [resultDishes]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -169,6 +250,15 @@ export default function SearchPage() {
   }
 
   const showingSuggestions = input.trim().length >= 2 && input.trim() !== submittedQuery;
+
+  function handleTabSwitch(tab: "restaurants" | "dishes") {
+    setActiveTab(tab);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      sp.set("tab", tab);
+      window.history.replaceState(null, "", `/search?${sp.toString()}`);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -348,7 +438,7 @@ export default function SearchPage() {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setActiveTab("restaurants")}
+                onClick={() => handleTabSwitch("restaurants")}
                 className="rounded-full px-5 py-2 text-xs font-bold transition sm:text-sm"
                 style={{
                   backgroundColor: activeTab === "restaurants" ? "var(--brand)" : "var(--surface)",
@@ -360,7 +450,7 @@ export default function SearchPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab("dishes")}
+                onClick={() => handleTabSwitch("dishes")}
                 className="rounded-full px-5 py-2 text-xs font-bold transition sm:text-sm"
                 style={{
                   backgroundColor: activeTab === "dishes" ? "var(--brand)" : "var(--surface)",
@@ -375,6 +465,97 @@ export default function SearchPage() {
               Results for &ldquo;{submittedQuery}&rdquo; in {city}
             </span>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { key: "", label: "All Diets" },
+                { key: "veg", label: "Veg" },
+                { key: "jain", label: "Jain" },
+                { key: "eggetarian", label: "Eggetarian" },
+                { key: "nonveg", label: "Non-Veg" },
+              ] as const
+            ).map((opt) => {
+              const active = dietFilter === opt.key;
+              return (
+                <button
+                  key={opt.key || "all"}
+                  type="button"
+                  onClick={() => {
+                    setDietFilter(opt.key);
+                    void runFullSearch(submittedQuery, activeTab, { diet: opt.key });
+                  }}
+                  className="rounded-full border px-3 py-1 text-xs font-semibold transition"
+                  style={{
+                    backgroundColor: active ? "var(--brand-soft)" : "var(--surface)",
+                    borderColor: active ? "var(--brand)" : "var(--border)",
+                    color: active ? "var(--brand)" : "var(--text)",
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+            <select
+              aria-label="Filter by minimum rating"
+              value={minRating}
+              onChange={(e) => {
+                const next = e.target.value;
+                setMinRating(next);
+                void runFullSearch(submittedQuery, activeTab, { minRating: next });
+              }}
+              className="rounded-full border px-3 py-1 text-xs font-semibold"
+              style={{
+                backgroundColor: minRating ? "var(--brand-soft)" : "var(--surface)",
+                borderColor: minRating ? "var(--brand)" : "var(--border)",
+                color: minRating ? "var(--brand)" : "var(--text)",
+              }}
+            >
+              <option value="">Rating: Any</option>
+              <option value="3.5">Rating: 3.5+ ★</option>
+              <option value="4.0">Rating: 4.0+ ★</option>
+              <option value="4.5">Rating: 4.5+ ★</option>
+            </select>
+            <select
+              aria-label="Sort search results"
+              value={sortBy}
+              onChange={(e) => {
+                const next = e.target.value as "rating" | "price_asc" | "popular";
+                setSortBy(next);
+                void runFullSearch(submittedQuery, activeTab, { sort: next });
+              }}
+              className="rounded-full border px-3 py-1 text-xs font-semibold"
+              style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+            >
+              <option value="rating">Sort: Rating</option>
+              <option value="popular">Sort: Popular</option>
+              <option value="price_asc">Sort: Price Low</option>
+            </select>
+            {(dietFilter || minRating || sortBy !== "rating") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDietFilter("");
+                  setMinRating("");
+                  setSortBy("rating");
+                  void runFullSearch(submittedQuery, activeTab, { diet: "", minRating: "", sort: "rating" });
+                }}
+                className="rounded-full px-3 py-1 text-xs font-bold underline"
+                style={{ color: "var(--brand)" }}
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {searchError && (
+            <div
+              className="rounded-xl px-4 py-3 text-sm"
+              style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+            >
+              {searchError}
+            </div>
+          )}
 
           {loadingResults ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -426,12 +607,12 @@ export default function SearchPage() {
                         <p className="truncate text-xs" style={{ color: "var(--text-muted)" }}>
                           {rest.area ? `${rest.area}, ${rest.city}` : rest.city}
                         </p>
-                        {submittedQuery && (
+                        {matchedDishByRestaurant.has(rest.id) && (
                           <span
-                            className="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            className="inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-bold"
                             style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
                           >
-                            Serves &ldquo;{submittedQuery}&rdquo; →
+                            Serves &ldquo;{matchedDishByRestaurant.get(rest.id)}&rdquo; →
                           </span>
                         )}
                       </div>
@@ -455,17 +636,17 @@ export default function SearchPage() {
                   className="flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-4 shadow-sm"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
                 >
-                  <div className="flex items-center justify-between border-b pb-2 text-xs" style={{ borderColor: "var(--border)" }}>
+                  <div className="flex items-center justify-between gap-2 border-b pb-2 text-xs" style={{ borderColor: "var(--border)" }}>
                     <Link
                       href={`/restaurants/${dish.restaurant_id}?dish=${encodeURIComponent(dish.dish_name)}`}
-                      className="truncate font-bold hover:underline"
+                      className="min-w-0 truncate font-bold hover:underline"
                     >
                       By {dish.restaurant_name} · ★{" "}
                       {dish.restaurant_rating > 0 ? dish.restaurant_rating.toFixed(1) : "Unrated"}
                     </Link>
                     <Link
                       href={`/restaurants/${dish.restaurant_id}?dish=${encodeURIComponent(dish.dish_name)}`}
-                      className="shrink-0 font-semibold"
+                      className="shrink-0 pl-2 font-semibold"
                       style={{ color: "var(--brand)" }}
                     >
                       Menu →
@@ -477,8 +658,9 @@ export default function SearchPage() {
                       <h3 className="truncate text-sm font-bold">{dish.dish_name}</h3>
                       <p className="tabular text-sm font-extrabold">{formatINR(dish.price_paise)}</p>
                       <span className="text-[11px] uppercase" style={{ color: "var(--text-muted)" }}>
-                        {dish.diet_type}
-                        {dish.is_jain_friendly ? " · Jain" : ""}
+                        {dish.is_jain_friendly && dish.diet_type.toLowerCase() === "jain"
+                          ? "Jain"
+                          : `${dish.diet_type}${dish.is_jain_friendly ? " · Jain" : ""}`}
                       </span>
                     </div>
 
