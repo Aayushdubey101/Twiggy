@@ -153,7 +153,23 @@ export function MultiRiderMap({
   }, []);
 
   useEffect(() => {
-    const L = (window as unknown as { L?: any }).L;
+    interface LeafletLayer {
+      addTo: (target: LeafletMap) => LeafletLayer;
+      bindPopup: (content: string) => LeafletLayer;
+    }
+    interface LeafletMap {
+      fitBounds: (bounds: [number, number][], options?: Record<string, unknown>) => void;
+      setView: (center: [number, number], zoom: number) => void;
+      remove: () => void;
+    }
+    interface LeafletLib {
+      map: (el: HTMLElement, options?: Record<string, unknown>) => LeafletMap;
+      tileLayer: (url: string, options?: Record<string, unknown>) => LeafletLayer;
+      marker: (latlng: [number, number], options?: Record<string, unknown>) => LeafletLayer;
+      divIcon: (options: Record<string, unknown>) => unknown;
+      polyline: (latlngs: [number, number][], options?: Record<string, unknown>) => LeafletLayer;
+    }
+    const L = (window as unknown as { L?: LeafletLib }).L;
     if (!ready || !L || !containerRef.current || clusterOrders.length === 0) return;
 
     const map = L.map(containerRef.current, { zoomControl: true, scrollWheelZoom: false });

@@ -29,14 +29,14 @@ export function RefundTimeline({ orderId }: { orderId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    let timer: number | undefined;
+    const timer = window.setInterval(() => void fetchRefund(), 5000);
 
     async function fetchRefund() {
       try {
         const res = await apiRequest<RefundStatus>(`/api/v1/support/orders/${orderId}/refund`);
         if (cancelled) return;
         setData(res);
-        if (res.current_stage === "CREDITED" && timer) {
+        if (res.current_stage === "CREDITED") {
           window.clearInterval(timer);
         }
       } catch {
@@ -45,10 +45,9 @@ export function RefundTimeline({ orderId }: { orderId: string }) {
     }
 
     void fetchRefund();
-    timer = window.setInterval(() => void fetchRefund(), 5000);
     return () => {
       cancelled = true;
-      if (timer) window.clearInterval(timer);
+      window.clearInterval(timer);
     };
   }, [orderId]);
 
