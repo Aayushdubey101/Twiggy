@@ -10,10 +10,20 @@ import { FALLBACK_FOOD_IMG, getFoodImage } from "@/lib/food-visuals";
 interface CartItem {
   id: string;
   menu_item_id: string;
+  restaurant_id?: string | null;
+  restaurant_name?: string | null;
   dish_name: string;
   quantity: number;
   unit_price_paise: number;
   line_total_paise: number;
+}
+
+interface CartRestaurantGroup {
+  restaurant_id: string;
+  restaurant_name: string;
+  restaurant_city?: string | null;
+  subtotal_paise: number;
+  items: CartItem[];
 }
 
 interface CartResponse {
@@ -22,6 +32,7 @@ interface CartResponse {
   restaurant_name: string | null;
   version: number;
   items: CartItem[];
+  groups?: CartRestaurantGroup[];
   subtotal_paise: number;
   item_count: number;
 }
@@ -146,7 +157,19 @@ export default function CartPage() {
     apiRequest<{ items: DishRecommendation[] }>(
       `/api/v1/restaurants/${cart.restaurant_id}/menu/recommendations?${recParams.toString()}`,
     )
-      .then((res) => setRecommendations(res.items))
+      .then((res) => {
+        const inCartNames = new Set(
+          cart.items.map((i) => i.dish_name.trim().toLowerCase()),
+        );
+        const inCartIds = new Set(cart.items.map((i) => i.menu_item_id));
+        setRecommendations(
+          res.items.filter(
+            (r) =>
+              !inCartIds.has(r.id) &&
+              !inCartNames.has(r.name.trim().toLowerCase()),
+          ),
+        );
+      })
       .catch(() => setRecommendations([]));
   }, [cart?.restaurant_id, cart?.items, profileLoaded, profileDiet, profileAllergens]);
 
@@ -169,7 +192,6 @@ export default function CartPage() {
   }
 
   async function updateQty(menuItemId: string, nextQty: number) {
-    if (nextQty <= 0 && !window.confirm("Remove this item from your cart?")) return;
     setError("");
     try {
       const data =
@@ -285,7 +307,11 @@ export default function CartPage() {
     );
   }
 
-  const estDelivery = preview ? preview.delivery_fee_paise : 3500;
+  const kitchenCount = Math.max(
+    1,
+    cart?.groups && cart.groups.length > 0 ? cart.groups.length : 1,
+  );
+  const estDelivery = preview ? preview.delivery_fee_paise : 3500 * kitchenCount;
   const estTax = preview ? preview.tax_paise : Math.round((cart?.subtotal_paise ?? 0) * 0.05);
   const estTotal = preview
     ? preview.total_paise
@@ -399,6 +425,11 @@ export default function CartPage() {
                       </div>
                       <div>
                         <p className="text-sm font-bold sm:text-base">{item.dish_name}</p>
+                        {item.restaurant_name && kitchenCount > 1 && (
+                          <p className="text-[11px] font-medium" style={{ color: "var(--brand)" }}>
+                            {item.restaurant_name}
+                          </p>
+                        )}
                         <p className="tabular text-xs" style={{ color: "var(--text-muted)" }}>
                           {formatINR(item.unit_price_paise)} each
                         </p>
@@ -576,7 +607,9 @@ export default function CartPage() {
                     <span className="font-semibold">{formatINR(cart.subtotal_paise)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Delivery Fee</span>
+                    <span style={{ color: "var(--text-muted)" }}>
+                      {kitchenCount > 1 ? `Delivery Fee (${kitchenCount} kitchens)` : "Delivery Fee"}
+                    </span>
                     <span>{formatINR(estDelivery)}</span>
                   </div>
                   <div className="flex justify-between">
@@ -659,6 +692,15 @@ export default function CartPage() {
                     >
                       Online (UPI / QR)
                     </button>
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    className="rounded-xl px-3 py-2 text-xs font-medium"
+                    style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+                  >
+                    {error}
                   </div>
                 )}
 

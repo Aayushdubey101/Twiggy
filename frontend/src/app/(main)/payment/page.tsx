@@ -222,7 +222,7 @@ function PaymentContent() {
 
         <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
           Demo environment: no real money is deducted. Tap{" "}
-          <strong>Simulate Pay Now</strong> to complete your order safely.
+          <strong>Pay Now</strong> to complete your order safely.
         </p>
 
         {error && (

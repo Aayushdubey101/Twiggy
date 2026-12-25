@@ -569,7 +569,7 @@ export default function OrderDetailPage() {
               <span>{formatINR(order.tax_paise)}</span>
             </div>
             <div className="flex justify-between pt-2 text-base font-extrabold">
-              <span>Total Paid</span>
+              <span>Total Amount</span>
               <span>{formatINR(order.total_paise)}</span>
             </div>
           </div>
