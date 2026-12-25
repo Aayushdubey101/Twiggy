@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint for Twiggy V1."""
+"""FastAPI application entrypoint for Twiggy."""
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

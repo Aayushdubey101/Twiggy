@@ -1,4 +1,4 @@
-# Twiggy V1 — API Reference
+# Twiggy — API Reference
 
 Base URL (local): `http://localhost:8000`
 Versioned prefix: `/api/v1`

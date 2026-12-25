@@ -1,7 +1,7 @@
 <div align="center">
 
 <!-- Animated Header Banner -->
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:FF5200,50:FC8019,100:FF9F43&height=200&section=header&text=Twiggy%20V1&fontSize=72&fontColor=ffffff&fontAlignY=38&desc=AI%20Agent-Native%20Food%20Ordering%20Platform&descSize=22&descAlignY=60&animation=fadeIn" alt="Twiggy V1 Banner" width="100%" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:FF5200,50:FC8019,100:FF9F43&height=200&section=header&text=Twiggy&fontSize=72&fontColor=ffffff&fontAlignY=38&desc=AI%20Agent-Native%20Food%20Ordering%20Platform&descSize=22&descAlignY=60&animation=fadeIn" alt="Twiggy Banner" width="100%" />
 
 <!-- Animated Typing Subtitle -->
 <a href="https://github.com/">
@@ -47,7 +47,7 @@ In 2026, food apps are opening up to AI assistants. A user should be able to sim
 
 ...and get it right, safely, every single time — whether they chat inside **Twiggy's own web app (Genie)** or connect an external AI assistant like **Claude, ChatGPT, Cursor, or MCP Inspector**.
 
-**Twiggy V1** gives you three connected pieces:
+**Twiggy** gives you three connected pieces:
 1. **A real food delivery web app** (browse restaurants, search menus, cart, checkout, payments, live tracking, refunds, and support).
 2. **An AI bridge (MCP Server)** so external AI assistants can safely search, manage your cart, and place orders on your behalf.
 3. **Genie (Built-in AI & Voice Assistant)** so users can order naturally in English, Hindi, or Hinglish using text or voice.
@@ -130,7 +130,7 @@ sequenceDiagram
 
 Every technology in this repository has a clear, single responsibility:
 
-| Technology | Layer | What It Does in Twiggy V1 |
+| Technology | Layer | What It Does in Twiggy |
 |---|---|---|
 | **Next.js 15 + React 19 (Node.js)** | Frontend | Renders the customer web app (`frontend/`): discovery, search, menus, cart, UPI payment page, live order tracking, support tickets, legal pages, and `/genie` UI. |
 | **TypeScript + Tailwind CSS v4** | Frontend | Strict client typing (`npx tsc --noEmit`), responsive UI styling, interactive Genie cards, and floating popup widget. |
@@ -284,7 +284,7 @@ Configure zero-code failover in `backend/.env`:
 
 ## Author
 
-**Aayush Dubey** — Creator, Architect, and Maintainer of Twiggy V1.
+**Aayush Dubey** — Creator, Architect, and Maintainer of Twiggy.
 
 <div align="center">
   <img src="https://capsule-render.vercel.app/api?type=waving&color=0:FF9F43,50:FC8019,100:FF5200&height=110&section=footer" width="100%" alt="Footer Wave" />

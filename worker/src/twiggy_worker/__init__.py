@@ -1,1 +1,1 @@
-"""Background worker package for Twiggy V1 event processing and order simulation."""
+"""Background worker package for Twiggy event processing and order simulation."""

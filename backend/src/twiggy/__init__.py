@@ -1,4 +1,4 @@
-"""Twiggy V1 backend package."""
+"""Twiggy backend package."""
 
 __all__ = ["__version__"]
 

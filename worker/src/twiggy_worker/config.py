@@ -19,7 +19,7 @@ class WorkerSettings(BaseSettings):
         "postgresql+asyncpg://twiggy:twiggy_dev_password@localhost:5432/twiggy"
     )
     kafka_bootstrap_servers: str = "localhost:9092"
-    kafka_client_id: str = "twiggy-v1-worker"
+    kafka_client_id: str = "twiggy-worker"
     kafka_topic_prefix: str = "twiggy."
     kafka_consumer_group: str = "twiggy-order-simulator"
 

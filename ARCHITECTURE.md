@@ -1,6 +1,6 @@
-# Twiggy V1 — System Architecture
+# Twiggy — System Architecture
 
-Twiggy V1 is designed as a **modular monolith** in Python (FastAPI) paired with a **Next.js 15** web client, an authenticated **Streamable HTTP MCP server**, a **Pydantic AI** conversational agent (**Genie**), and an event-driven **Kafka worker**.
+Twiggy is designed as a **modular monolith** in Python (FastAPI) paired with a **Next.js 15** web client, an authenticated **Streamable HTTP MCP server**, a **Pydantic AI** conversational agent (**Genie**), and an event-driven **Kafka worker**.
 
 ## 1. High-Level Topology
 

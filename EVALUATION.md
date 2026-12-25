@@ -1,4 +1,4 @@
-# Twiggy V1 — Evaluation Summary
+# Twiggy — Evaluation Summary
 
 This document consolidates the verified evaluation runs recorded in this repository across deterministic catalog guardrails, local Ollama end-to-end tests, cloud Gemini Flash Lite benchmarking, red-team adversarial checks, and backend unit tests.
 

@@ -1,6 +1,6 @@
-# Twiggy V1 — Security Architecture
+# Twiggy — Security Architecture
 
-Twiggy V1 treats safety, user privacy, payment integrity, and prompt-injection resilience as **backend-enforced requirements** rather than prompt-only suggestions.
+Twiggy treats safety, user privacy, payment integrity, and prompt-injection resilience as **backend-enforced requirements** rather than prompt-only suggestions.
 
 ## 1. Authentication & Cross-User Isolation
 

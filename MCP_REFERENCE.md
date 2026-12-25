@@ -1,13 +1,13 @@
-# Twiggy V1 — MCP Server Reference
+# Twiggy — MCP Server Reference
 
-Twiggy V1 exposes its commerce backend through a **remote Streamable HTTP MCP server** built with the official MCP Python SDK (`backend/src/twiggy/modules/mcp/server.py`).
+Twiggy exposes its commerce backend through a **remote Streamable HTTP MCP server** built with the official MCP Python SDK (`backend/src/twiggy/modules/mcp/server.py`).
 
 ## Connection Details
 
 - **Endpoint:** `POST /mcp/` (mounted on FastAPI via `create_mcp_asgi_app()`)
 - **Transport:** Streamable HTTP (`stateless_http=True`)
 - **Authentication:** `Authorization: Bearer <jwt-token>` enforced by `MCPBearerAuthMiddleware`
-- **Server Name:** `Twiggy V1`
+- **Server Name:** `Twiggy`
 
 ## Generating a Test Bearer Token
 

@@ -1,4 +1,4 @@
-"""Kafka topic name helpers for Twiggy V1."""
+"""Kafka topic name helpers for Twiggy."""
 
 from twiggy.config import get_settings
 

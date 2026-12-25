@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Typed runtime configuration for Twiggy V1 backend."""
+    """Typed runtime configuration for Twiggy backend."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -16,7 +16,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    app_name: str = "Twiggy V1"
+    app_name: str = "Twiggy"
     app_env: str = "development"
     app_debug: bool = False
     log_level: str = "INFO"
@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     typesense_collection_prefix: str = "twiggy_"
 
     kafka_bootstrap_servers: str = "localhost:9092"
-    kafka_client_id: str = "twiggy-v1"
+    kafka_client_id: str = "twiggy"
     kafka_topic_prefix: str = "twiggy."
 
     # Default to local Ollama; switch to gemini, groq, nvidia, openrouter, or openai for deployment.
