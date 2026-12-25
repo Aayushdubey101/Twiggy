@@ -1,15 +1,18 @@
 """Worker runtime configuration loaded from environment variables."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_ENV_FILE = Path(__file__).resolve().parents[3] / "backend" / ".env"
 
 
 class WorkerSettings(BaseSettings):
     """Configuration for the Kafka order consumer and outbox relay."""
 
     model_config = SettingsConfigDict(
-        env_file="../backend/.env",
+        env_file=str(_BACKEND_ENV_FILE),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
