@@ -495,7 +495,7 @@ export default function HomePage() {
           {(
             [
               { key: "", label: "All Diets" },
-              { key: "veg", label: "Pure Veg" },
+              { key: "veg", label: "Veg" },
               { key: "jain", label: "Jain" },
               { key: "eggetarian", label: "Eggetarian" },
               { key: "nonveg", label: "Non-Veg" },

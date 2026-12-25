@@ -317,19 +317,21 @@ export function FloatingGenie() {
         </section>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="relative flex items-center gap-2 rounded-full px-4 py-3 text-xs font-extrabold text-white shadow-lg transition hover:scale-[1.03]"
-        style={{ backgroundColor: "var(--brand)" }}
-      >
-        <span>{loading ? "● Thinking..." : "✦ Genie AI"}</span>
-        {unreadCount > 0 && !open && (
-          <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-black text-white">
-            +{unreadCount}
-          </span>
-        )}
-      </button>
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="relative flex items-center gap-2 rounded-full px-4 py-3 text-xs font-extrabold text-white shadow-lg transition hover:scale-[1.03]"
+          style={{ backgroundColor: "var(--brand)" }}
+        >
+          <span>{loading ? "● Thinking..." : "✦ Genie AI"}</span>
+          {unreadCount > 0 && (
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-black text-white">
+              +{unreadCount}
+            </span>
+          )}
+        </button>
+      )}
     </div>
   );
 }

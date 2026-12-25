@@ -21,7 +21,7 @@ export function AppFooter() {
       className="mt-12 border-t"
       style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
     >
-      <div className="mx-auto max-w-[1400px] px-4 pb-20 pt-10 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1400px] px-4 pb-24 pt-10 sm:px-6 lg:px-8">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <Link href="/" className="inline-flex items-center gap-2 font-bold tracking-tight">

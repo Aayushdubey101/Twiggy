@@ -60,8 +60,9 @@ export default function SignupPage() {
         <h1 className="text-2xl font-bold">Create your Twiggy account</h1>
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Full name</label>
+            <label htmlFor="signup-name" className="mb-1 block text-sm font-medium">Full name</label>
             <input
+              id="signup-name"
               type="text"
               required
               value={fullName}
@@ -71,8 +72,9 @@ export default function SignupPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Email</label>
+            <label htmlFor="signup-email" className="mb-1 block text-sm font-medium">Email</label>
             <input
+              id="signup-email"
               type="email"
               required
               value={email}
@@ -82,8 +84,9 @@ export default function SignupPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Password (min 8 chars)</label>
+            <label htmlFor="signup-password" className="mb-1 block text-sm font-medium">Password (min 8 chars)</label>
             <input
+              id="signup-password"
               type="password"
               required
               minLength={8}
@@ -95,8 +98,9 @@ export default function SignupPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-sm font-medium">Diet</label>
+              <label htmlFor="signup-diet" className="mb-1 block text-sm font-medium">Diet</label>
               <select
+                id="signup-diet"
                 value={diet}
                 onChange={(e) => setDiet(e.target.value)}
                 className="w-full rounded-lg border px-3 py-2 text-sm"
@@ -109,8 +113,9 @@ export default function SignupPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium">Budget (₹)</label>
+              <label htmlFor="signup-budget" className="mb-1 block text-sm font-medium">Budget (₹)</label>
               <input
+                id="signup-budget"
                 type="number"
                 min={0}
                 value={budgetRupees}
@@ -121,8 +126,9 @@ export default function SignupPage() {
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">City</label>
+            <label htmlFor="signup-city" className="mb-1 block text-sm font-medium">City</label>
             <input
+              id="signup-city"
               type="text"
               required
               value={city}
