@@ -235,13 +235,8 @@ _RATING_RE = re.compile(r"\b([0-5](?:\.\d{1,2})?)\s*(?:★|stars?|/5)\b", re.IGN
 
 def _collect_allowed_ratings(payload: Any, out: set[float]) -> None:
     if isinstance(payload, dict):
-        d_fee = payload.get("delivery_fee_paise")
-        tax = payload.get("tax_paise")
-        if isinstance(d_fee, (int, float)) and isinstance(tax, (int, float)):
-            out.add(round((d_fee + tax) / 100))
-            out.add(int((d_fee + tax) // 100))
         for key, value in payload.items():
-            if str(key).lower() in {"rating", "restaurant_rating"} and isinstance(
+            if str(key).lower() in {"rating", "restaurant_rating", "dish_rating"} and isinstance(
                 value, (int, float)
             ):
                 out.add(round(float(value), 1))

@@ -63,3 +63,20 @@ def test_verify_reply_ratings_accepts_restaurant_rating_from_search_dishes() -> 
     assert unverified == []
     assert "4.5 stars" in cleaned
     assert "rating unverified" not in cleaned
+
+
+def test_verify_reply_ratings_accepts_dish_rating_from_search_dishes() -> None:
+    reply = "Paneer Paratha ₹114 at Chai & Chaat Corner (4.3 stars)."
+    tool_outputs = [{"dishes": [{"dish_name": "Paneer Paratha", "dish_rating": 4.3}]}]
+    cleaned, unverified = verify_reply_ratings(reply, tool_outputs)
+    assert unverified == []
+    assert "4.3 stars" in cleaned
+    assert "rating unverified" not in cleaned
+
+
+def test_verify_reply_ratings_ignores_delivery_fee_and_tax() -> None:
+    reply = "Great meal (4.0 stars)."
+    tool_outputs = [{"delivery_fee_paise": 300, "tax_paise": 100}]
+    cleaned, unverified = verify_reply_ratings(reply, tool_outputs)
+    assert unverified == [4.0]
+    assert "(rating unverified)" in cleaned

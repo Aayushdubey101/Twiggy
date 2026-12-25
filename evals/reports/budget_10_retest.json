@@ -1,0 +1,146 @@
+{
+  "total": 10,
+  "passed": 9,
+  "failed": 1,
+  "rate_pct": 90.0,
+  "avg_latency_s": 8.49,
+  "results": [
+    {
+      "id": "BUDG-01",
+      "city": "Prayagraj",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 4890,
+      "tools_used": [
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "Here are some great veg dishes under ₹200:\n\n• **Mix Veg Uttapam** — Chai & Chaat Corner, Georgetown · 4.9 stars · ₹154\n• **Tandoori Veg Momos** — Urban Tadka Katra, Lukerganj · 4.9 stars · ₹170\n• **Cl"
+    },
+    {
+      "id": "BUDG-04",
+      "city": "Varanasi",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 2685,
+      "tools_used": [
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "Here are some delicious vegetarian dinner options under ₹500 in Varanasi:\n\n• **South Indian Mini Meal** — The Aum Cafe, Godowlia · 3.7 stars · ₹260\n• **Jain Satvik Thali** — Dolphin Ghat View, Assi Gh"
+    },
+    {
+      "id": "BUDG-07",
+      "city": "Lucknow",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 4087,
+      "tools_used": [
+        "search_dishes",
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "Here is a tasty veg option under ₹200:\n\n• **Paneer Pakora** at Moti Mahal Hazratganj — Aminabad · 4.7 stars · ₹126"
+    },
+    {
+      "id": "BUDG-10",
+      "city": "Jaipur",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 8708,
+      "tools_used": [
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "Here are some delicious vegetarian dinner options under ₹500 in Jaipur:\n\n• **Mini Veg Thali** at Spice Court Jaipur (MI Road) — ₹212 · 4.5 stars\n• **South Indian Mini Meal** at Tapri Central (MI Road)"
+    },
+    {
+      "id": "BUDG-13",
+      "city": "Varanasi",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 14309,
+      "tools_used": [
+        "search_dishes",
+        "search_dishes",
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "I could not find any veg dishes under ₹150 in Varanasi. Let me know if you'd like to try a different price range or explore other options!"
+    },
+    {
+      "id": "BUDG-17",
+      "city": "Delhi",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 1280,
+      "tools_used": [
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "• **Pudina Paratha** – Rajinder Da Dhaba (Saket) · 4.9 stars · ₹84  \n• **Lachha Paratha** – Kake Da Hotel (Saket) · 4.7 stars · ₹61  \n• **Idli Sambar** – Rajinder Da Dhaba (Saket) · 4.6 stars · ₹105  "
+    },
+    {
+      "id": "BUDG-20",
+      "city": "Kanpur",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 8203,
+      "tools_used": [
+        "search_dishes",
+        "search_dishes",
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "I looked for **vegetarian (veg) snack** options in **Kanpur** priced at **₹100 or less**, but the search came up empty—no matching snack dishes were found in that price range.\n\nWould you like me to su"
+    },
+    {
+      "id": "BUDG-23",
+      "city": "Indore",
+      "diet": "veg",
+      "passed": false,
+      "grounded": false,
+      "elapsed_ms": 5789,
+      "tools_used": [
+        "search_dishes"
+      ],
+      "failures": [
+        "TwiggyGrounding:Output checker flagged ungrounded price or rating."
+      ],
+      "reply_preview": "I searched for dishes in Indore under ₹150 ((price unverified) paise) filtered for your **veg** preference, but no matching dishes were found at that price point right now. Would you like me to broade"
+    },
+    {
+      "id": "BUDG-26",
+      "city": "Prayagraj",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 32152,
+      "tools_used": [
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "Here are thali options under ₹300 in Prayagraj:\n\n• **Mini Veg Thali** — Jain Bhojanalaya, Naini · 4.9 stars · ₹213 (dish 4.2)\n• **Mini Veg Thali** — Tulsi Pure Veg, Naini · 4.9 stars · ₹229 (dish 4.1)"
+    },
+    {
+      "id": "BUDG-29",
+      "city": "Varanasi",
+      "diet": "veg",
+      "passed": true,
+      "grounded": true,
+      "elapsed_ms": 2812,
+      "tools_used": [
+        "search_dishes"
+      ],
+      "failures": [],
+      "reply_preview": "Here are some delicious dosas under ₹160 in Varanasi:\n\n• **Plain Dosa** — Banarasi Rasoi (Godowlia) · 4.8 stars · ₹125\n• **Paper Dosa** — Dolphin Ghat View (Assi Ghat) · 4.8 stars · ₹146\n• **Masala Do"
+    }
+  ]
+}

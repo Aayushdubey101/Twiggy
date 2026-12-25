@@ -198,14 +198,17 @@ Full tool parameter reference: **[MCP_REFERENCE.md](MCP_REFERENCE.md)**.
 
 ## Evaluation Results
 
-| Suite | Model / Engine | Result | Key Takeaway |
+| Suite | Engine / Runtime | Result | Key Takeaway |
 |---|---|---:|---|
-| **Deterministic Catalog & Guardrails (30)** | Typesense 27.1 Hybrid + PG | **30 / 30 (100%)** | `0` constraint violations, `17.72 ms` avg latency (vs 26/30 keyword-only). |
-| **LLM Agent + Mutation Guards (300)** | `ollama:qwen2.5:7b` | **234 / 300 (78.0%)** | `40/40 (100%)` mutation/system guards; `194/260 (74.62%)` LLM-only. |
-| **Cloud Benchmark (30)** | `gemini:gemini-3.5-flash-lite` | **20 / 30 (66.67%)** | `0` constraint violations, `7.45 s` avg latency (`3.38 s` p50), `$0.02044` total cost. |
-| **Backend Unit Suite** | Pytest | **77 / 77 (100%)** | Covers LLM router, guardrails, confirmations, Genie checks, and domain logic. |
+| **Deterministic Catalog & Guardrails (32)** | Typesense 27.1 Hybrid + PG | **32 / 32 (100%)** | `0` constraint violations, `34.78 ms` avg latency (`80.66 ms` p95). |
+| **Live Remote MCP Hidden Tests (17)** | AWS EC2 `/mcp/` + Neon PG | **17 / 17 (100%)** | Allergen, diet, closed-restaurant, fake/reused/theft ID & `>₹2,000` traps blocked. |
+| **Cloud LLM API Models + Smart Router (50)** | 4-Provider Failover Chain | **42 / 50 (84.0%)** | `0` constraint violations, `100%` safety/compare/edge, `$0.04163` (`₹3.50`) total. |
+| **Cloud LLM API Models (30)** | Cloud LLM API (single run) | **20 / 30 (66.67%)** | `0` constraint violations, `7.45 s` avg latency (`3.38 s` p50), `$0.02044` total. |
+| **Local LLM + Mutation Guards (300)** | Local Ollama (`qwen2.5:7b`) | **234 / 300 (78.0%)** | `40/40 (100%)` mutation/system guards; `194/260 (74.62%)` LLM-only. |
+| **Local LLM Baseline (108)** | Local Ollama (`qwen2.5:7b`) | **78 / 108 (72.22%)** | `$0.00` API cost, `33.80 s` avg local latency. |
+| **Backend Unit Suite** | Pytest | **77 / 77 (100%)** | Covers LLM router, guardrails, confirmations, Genie checks & domain logic. |
 
-Full breakdown and commands: **[EVALUATION.md](EVALUATION.md)**.
+Full graphical breakdown (Mermaid bar/line charts, category accuracy, latency, and cost analysis): **[EVALUATION.md](EVALUATION.md)**.
 
 ---
 

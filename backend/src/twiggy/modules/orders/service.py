@@ -141,7 +141,13 @@ class OrderService:
                 preview_items.append(item_resp)
 
             g_deliv, g_tax, g_total = calculate_totals(grp_subtotal)
-            g_eta = estimate_delivery_minutes(prep_time_minutes=rest_obj.avg_prep_time_minutes)
+            g_eta = estimate_delivery_minutes(
+                prep_time_minutes=rest_obj.avg_prep_time_minutes,
+                restaurant_lat=rest_obj.latitude,
+                restaurant_lon=rest_obj.longitude,
+                user_lat=user.latitude,
+                user_lon=user.longitude,
+            )
             grand_subtotal += grp_subtotal
             grand_delivery += g_deliv
             grand_tax += g_tax
@@ -296,7 +302,13 @@ class OrderService:
         created_orders: list[Order] = []
 
         for idx, (rest_obj, snap, grp_subtotal, g_deliv, g_tax, g_total) in enumerate(prepared_groups):
-            eta = estimate_delivery_minutes(prep_time_minutes=rest_obj.avg_prep_time_minutes)
+            eta = estimate_delivery_minutes(
+                prep_time_minutes=rest_obj.avg_prep_time_minutes,
+                restaurant_lat=rest_obj.latitude,
+                restaurant_lon=rest_obj.longitude,
+                user_lat=user.latitude,
+                user_lon=user.longitude,
+            )
             conf_key = payload.confirmation_id if idx == 0 else f"{payload.confirmation_id}-{idx + 1}"
             idem_key = (
                 (payload.idempotency_key if idx == 0 else f"{payload.idempotency_key}-{idx + 1}")

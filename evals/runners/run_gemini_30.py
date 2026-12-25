@@ -66,15 +66,34 @@ MODEL_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
 USD_TO_INR = 84.0
 
 
-def _select_stratified_30(all_cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Select 30 evenly spaced live LLM scenarios covering every category."""
+def _select_stratified(all_cases: list[dict[str, Any]], target_count: int = 30) -> list[dict[str, Any]]:
+    """Select evenly spaced live LLM scenarios covering every category."""
     by_cat: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for c in all_cases:
         if c.get("mode", "llm") == "llm":
             by_cat[c["category"]].append(c)
 
+    if target_count == 30:
+        quotas = dict(CATEGORY_QUOTAS)
+    else:
+        base_total = sum(CATEGORY_QUOTAS.values())
+        quotas = {cat: max(1, round((q / base_total) * target_count)) for cat, q in CATEGORY_QUOTAS.items()}
+        # Adjust rounding difference so exact total == target_count
+        diff = target_count - sum(quotas.values())
+        keys = list(quotas.keys())
+        idx = 0
+        while diff != 0:
+            k = keys[idx % len(keys)]
+            if diff > 0:
+                quotas[k] += 1
+                diff -= 1
+            elif quotas[k] > 1:
+                quotas[k] -= 1
+                diff += 1
+            idx += 1
+
     selected: list[dict[str, Any]] = []
-    for cat, quota in CATEGORY_QUOTAS.items():
+    for cat, quota in quotas.items():
         pool = by_cat.get(cat, [])
         if not pool:
             continue
@@ -261,15 +280,19 @@ def _write_markdown_report(report: dict[str, Any]) -> None:
     REPORT_MD_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-async def run_benchmark(throttle_seconds: float = 3.0, resume: bool = False) -> dict[str, Any]:
+async def run_benchmark(
+    throttle_seconds: float = 3.0,
+    resume: bool = False,
+    target_count: int = 30,
+) -> dict[str, Any]:
     cfg = get_settings()
     all_cases = [
         json.loads(line)
         for line in SCENARIOS_PATH.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    target_cases = _select_stratified_30(all_cases)
-    run_id = f"gemini30-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
+    target_cases = _select_stratified(all_cases, target_count=target_count)
+    run_id = f"gemini{target_count}-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
     tracer = EvalLangfuseTracer(run_id=run_id, model=cfg.llm_model, provider=cfg.llm_provider)
 
     results: list[dict[str, Any]] = []
@@ -493,7 +516,14 @@ if __name__ == "__main__":
     parser.add_argument("--throttle-seconds", type=float, default=3.0)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--report-name", type=str, default="gemini_30")
+    parser.add_argument("--target-count", type=int, default=30)
     args = parser.parse_args()
     REPORT_JSON_PATH = PROJECT_ROOT / "evals" / "reports" / f"{args.report_name}_report.json"
     REPORT_MD_PATH = PROJECT_ROOT / f"EVAL_{args.report_name.upper()}_REPORT.md"
-    asyncio.run(run_benchmark(throttle_seconds=args.throttle_seconds, resume=args.resume))
+    asyncio.run(
+        run_benchmark(
+            throttle_seconds=args.throttle_seconds,
+            resume=args.resume,
+            target_count=args.target_count,
+        )
+    )

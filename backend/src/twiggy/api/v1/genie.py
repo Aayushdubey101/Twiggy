@@ -41,11 +41,19 @@ async def stream_genie_chat(
     deps = GenieDeps(user=current_user, session=session)
 
     async def event_stream() -> AsyncIterator[str]:
-        response = await run_genie_turn(
-            deps=deps,
-            message=payload.message,
-            conversation_id=payload.conversation_id,
+        yield f"event: status\ndata: {json.dumps({'stage': 'thinking', 'message': 'Genie is checking Twiggy...'})}\n\n"
+        task = asyncio.create_task(
+            run_genie_turn(
+                deps=deps,
+                message=payload.message,
+                conversation_id=payload.conversation_id,
+            )
         )
+        while not task.done():
+            await asyncio.sleep(1.5)
+            if not task.done():
+                yield ": keep-alive\n\n"
+        response = await task
         for item in response.tool_trace:
             yield f"event: tool\ndata: {json.dumps(item.model_dump(mode='json'))}\n\n"
         # Stream reply tokens cleanly in short chunks so UI renders progressively.
