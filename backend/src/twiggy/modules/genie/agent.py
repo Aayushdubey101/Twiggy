@@ -326,6 +326,20 @@ async def search_dishes(
                 break
     if max_price_paise is not None:
         hits = [h for h in hits if h.price_paise <= max_price_paise]
+    # Prioritize dishes whose name directly matches the requested keyword(s)
+    # so UI dish cards stay strictly relevant (e.g. 'paneer' before unrelated dishes).
+    kw_tokens = [
+        tok
+        for tok in re.findall(r"[a-z0-9]+", query.lower())
+        if len(tok) >= 3 and tok not in {"veg", "non", "nonveg", "jain", "spicy", "mild", "under", "with", "and", "for", "the", "food", "dish", "dishes"}
+    ]
+    if kw_tokens and hits:
+        hits = sorted(
+            hits,
+            key=lambda h: (
+                0 if any(tok in (getattr(h, "dish_name", "") or getattr(h, "name", "")).lower() for tok in kw_tokens) else 1
+            ),
+        )
     hits = hits[:safe_limit]
     ctx.deps.record_tool(
         "search_dishes",
@@ -554,7 +568,7 @@ async def place_order(
             "error": (
                 "Online/UPI orders cannot be placed directly from chat text—even if payment is "
                 "claimed as already completed. Call preview_order(default_payment_mode='online') "
-                "so the user can scan the inline QR code and tap Simulate Pay."
+                "so the user can scan the inline QR code and tap Pay Now."
             ),
         }
     try:

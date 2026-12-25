@@ -152,7 +152,7 @@ class SupportService:
             ),
             RefundStep(
                 key="VERIFIED",
-                label="Query Checked & Verified",
+                label="Eligibility Checked & Verified",
                 detail="Cancellation eligibility verified against restaurant status.",
                 completed=verified,
                 timestamp=cancelled_at + timedelta(seconds=_REFUND_VERIFY_SEC) if verified else None,
@@ -181,7 +181,7 @@ class SupportService:
             summary = f"Refund of {amount_inr} initiated (Ref: {ref_id}). Crediting shortly (typically 2-3 business days)."
         elif verified:
             current_stage = "VERIFIED"
-            summary = f"Your query was checked & verified. Refund of {amount_inr} is being initiated."
+            summary = f"Your refund eligibility was checked & verified. Refund of {amount_inr} is being initiated."
         else:
             current_stage = "CANCELLED"
             summary = f"Cancellation confirmed. Checking refund eligibility for {amount_inr}."
