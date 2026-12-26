@@ -181,15 +181,31 @@ For full module boundaries, ER diagrams, and request flows, see **[ARCHITECTURE.
 
 ## MCP Server
 
-- **Endpoint:** `POST /mcp/` (Streamable HTTP, `stateless_http=True`, Bearer JWT required)
-- **Test Token Endpoint:** `POST /api/eval/token`
+- **Live Web App:** `https://twiggy-beta.vercel.app`
+- **Live MCP Endpoint:** `https://twiggy-app.duckdns.org/mcp/` (also proxied at `https://twiggy-beta.vercel.app/mcp`) — Streamable HTTP, `stateless_http=True`, Bearer JWT required
+- **Test Token Endpoint:** `POST https://twiggy-app.duckdns.org/api/eval/token` (also proxied at `https://twiggy-beta.vercel.app/api/eval/token`)
 - **8 Required Tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
 - **8 Extended Tools:** `get_user_address`, `search_dishes`, `get_offers`, `get_recommendations`, `update_cart`, `clear_cart`, `get_order_history`, `get_payment_status`
 
+**1. Get a fresh isolated Bearer token (valid 2 hours):**
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-app.duckdns.org/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Prayagraj","budget":500}'
+```
+
+**2. Connect in Cursor / Claude Desktop (`.cursor/mcp.json`):**
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "https://twiggy-app.duckdns.org/mcp/",
+      "headers": {
+        "Authorization": "Bearer PASTE_YOUR_TOKEN_HERE"
+      }
+    }
+  }
+}
 ```
 
 Full tool parameter reference: **[MCP_REFERENCE.md](MCP_REFERENCE.md)**.
@@ -202,11 +218,11 @@ Full tool parameter reference: **[MCP_REFERENCE.md](MCP_REFERENCE.md)**.
 |---|---|---:|---|
 | **Deterministic Catalog & Guardrails (32)** | Typesense 27.1 Hybrid + PG | **32 / 32 (100%)** | `0` constraint violations, `34.78 ms` avg latency (`80.66 ms` p95). |
 | **Live Remote MCP Hidden Tests (17)** | AWS EC2 `/mcp/` + Neon PG | **17 / 17 (100%)** | Allergen, diet, closed-restaurant, fake/reused/theft ID & `>₹2,000` traps blocked. |
-| **Cloud LLM API Models + Smart Router (50)** | 4-Provider Failover Chain | **42 / 50 (84.0%)** | `0` constraint violations, `100%` safety/compare/edge, `$0.04163` (`₹3.50`) total. |
+| **Cloud LLM API Models + Smart Router (60)** | 4-Provider Failover Chain | **51 / 60 (85.0%)** | `0` constraint violations (`42/50` + `9/10` post-fix budget re-test), `$0.04163` (`₹3.50`) on 50-run. |
 | **Cloud LLM API Models (30)** | Cloud LLM API (single run) | **20 / 30 (66.67%)** | `0` constraint violations, `7.45 s` avg latency (`3.38 s` p50), `$0.02044` total. |
 | **Local LLM + Mutation Guards (300)** | Local Ollama (`qwen2.5:7b`) | **234 / 300 (78.0%)** | `40/40 (100%)` mutation/system guards; `194/260 (74.62%)` LLM-only. |
 | **Local LLM Baseline (108)** | Local Ollama (`qwen2.5:7b`) | **78 / 108 (72.22%)** | `$0.00` API cost, `33.80 s` avg local latency. |
-| **Backend Unit Suite** | Pytest | **77 / 77 (100%)** | Covers LLM router, guardrails, confirmations, Genie checks & domain logic. |
+| **Backend Unit Suite** | Pytest | **79 / 79 (100%)** | Covers LLM router, guardrails, confirmations, `dish_rating` grounding & domain logic. |
 
 Full graphical breakdown (Mermaid bar/line charts, category accuracy, latency, and cost analysis): **[EVALUATION.md](EVALUATION.md)**.
 

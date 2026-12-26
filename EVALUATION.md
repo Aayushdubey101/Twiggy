@@ -16,7 +16,9 @@ This report consolidates all verified evaluation runs for **Twiggy** across dete
 | **Local LLM Baseline** | Local Ollama (`qwen2.5:7b`) | 108 | 78 | 72.22% | — | `33.80 s` | `$0.00` |
 | **Local LLM + Mutation Guards** | Local Ollama (`qwen2.5:7b`) | 300 | 234 | **78.00%** | — | `20.89 s` | `$0.00` |
 | **Cloud LLM API Models (Single Run)** | Cloud LLM API (unrouted) | 30 | 20 | 66.67% | **0** | `7.45 s` (P50 `3.38 s`) | `$0.02044` (`₹1.72`) |
-| **Cloud LLM API Models + Smart Router** | 4-Provider Failover Chain | 50 | **42** | **84.00%** | **0** | `18.22 s` (P50 `6.34 s`) | **`$0.04163` (`₹3.50`)** |
+| **Cloud LLM API Models + Smart Router (Combined)** | 4-Provider Failover Chain | **60** | **51** | **85.00%** | **0** | `16.60 s` *(50-run: `18.22 s`, re-test: `8.49 s`)* | **`$0.04163` (`₹3.50`, 50-run metered)** |
+
+*Note on the combined 60 cloud evaluations:* Combines the initial 50-scenario stratified run (`42 / 50 = 84.0%`, `evals/reports/gemini_50_report.json`) with the 10-scenario post-fix `budget` re-test (`9 / 10 = 90.0%`, `evals/reports/budget_10_retest.json`) after fixing `dish_rating` handling in `output_checker.py`. Both runs had **`0` constraint violations**.  
 
 *Note on the 300-scenario local run:* `194 / 260 (74.62%)` passed on live LLM-only turns and **`40 / 40 (100.0%)`** passed on deterministic mutation/system guardrails.  
 *Note on the 50-scenario cloud run:* Ran sequentially with a `2.0 s` eval-only throttle between scenarios (including `429` backoff waits). Production runs unthrottled and parallel.
