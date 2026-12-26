@@ -276,3 +276,5 @@ worker/src/twiggy_worker/consumers/catalog_consumer.py
 worker/src/twiggy_worker/consumers/notification_consumer.py
 worker/src/twiggy_worker/processors/notification_processor.py
 worker/src/twiggy_worker/reliability/dead_letter.py
+
+info.md
